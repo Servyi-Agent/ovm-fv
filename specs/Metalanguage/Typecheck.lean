@@ -679,7 +679,11 @@ def ifuel : Instr → Nat
   | .kEval e => efuel e + 1
   | .kIte t e => sfuel t + sfuel e + 2
   | .kRepeatWhile _ b | .kRepeatTest _ b => sfuel b + 2
-  | .kForStart _ b | .kForBody _ _ b => sfuel b + 2
+  | .kForStart _ b => sfuel b + 4
+  -- the simulation of a concrete elems list costs one kEval/kSet/body
+  -- block per element; the fuel scales accordingly (structural on the
+  -- elems, dominated by the body's fuel)
+  | .kForBody _ vs b => (sfuel b + 3) * (vs.length + 2) + 1
   | _ => 1
 
 def sfuel : List Instr → Nat
@@ -1115,16 +1119,77 @@ def checkRepeatTestAux (sigs : SigTable) (r : Ty) (w : World)
          tailEntry tailInvariant)
     (tailEntry ())
 
-/-- One kForStart atom's successor worlds: the exact empty singleton
-    takes only the zero-iteration world; an exact nonempty list or the
-    any-list class spawns zero (class only: a nonempty exact list
-    provably iterates) plus one element world. The zero and element
-    results are passed in — this combinator is pure. -/
-def forAtomTCR (site : Instr) (zero elem : TCResult) : VTy → TCResult
-  | .isValue (.listV []) => zero
-  | .isValue (.listV _) | .anyValue .list => mergeTC zero elem
-  | _ => .reject site "for-each over a non-list"
 
+/-- The for-each loop discipline (mirrors checkRepeatWhileCore): the
+    body is checked once at the entry with the loop variable at the
+    bare top; every body-written variable (the loop variable included)
+    is then joined to the bare top and the body is RE-CHECKED at the
+    join — the re-entry invariant covering every later iteration
+    (later iterations enter below the join: the loop variable is
+    rebound below anyT before each run, the other written variables
+    drift below their joined bindings). The tail is checked at the
+    invariant. Both body checks must fall through stack-neutral. The
+    three sub-results are PARAMETERS (the caller computes them; see
+    the kForStart/kForBody arms) — this combinator is pure. -/
+def checkForCore (r : Ty) (w₀ : World) (x : «String») (body rest : List Instr)
+    (site : Instr) (bodyEntry bodyInvariant tailInvariant : TCResult) : TCResult :=
+  match bodyEntry with
+  | .reject s why => .reject s why
+  | .flows fb =>
+      if worldsStacksEmpty fb.falls then
+        match bodyInvariant with
+        | .reject s why => .reject s why
+        | .flows fj =>
+            if worldsStacksEmpty fj.falls
+                && envGenericStable w₀.η
+                    (genericJoinEnv w₀.η w₀.Γ fb.falls (x :: instrsWrites body)) fj.falls
+                    (x :: instrsWrites body) then
+              match tailInvariant with
+              | .flows fr => .flows
+                  { exits := fb.exits || fj.exits || fr.exits
+                  , throws := fb.throws || fj.throws || fr.throws
+                  , falls := fr.falls
+                  , assumes := fb.assumes ++ fj.assumes ++ fr.assumes }
+              | res => res
+            else .reject site "loop invariant is not stable"
+      else .reject site "loop body is not stack-neutral"
+
+/-- The loop-invariant join of ONE round's falls: each WRITTEN
+    variable's binding absorbs the generalization of its fall
+    bindings (the current binding kept — the growth is monotone).
+    Variables the body does not write are untouched: the body only
+    refines them, and the refinement stays below the invariant by
+    covariance. Non-written refinements therefore never change the
+    join, which is what makes the iteration converge. -/
+def loopJoinEnv (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
+    (xs : List «String») : TyEnv :=
+  let joined := xs.filterMap (fun x =>
+    let ts := falls.flatMap (fun u =>
+      match tyLookup u.Γ x with
+      | some t => [t]
+      | none => [])
+    match ts with
+    | [] => none
+    | _ =>
+        let cur := (tyLookup Γ x).getD []
+        some (x, eraseDups (cur ++ generalizeTy η ts.flatten)))
+  joined ++ Γ
+
+/-- Pointwise lookup equality of two environments (the fixed-point
+    test: the join changed no binding). -/
+def envStable (Γ' Γ : TyEnv) : Bool :=
+  (Γ' ++ Γ).all (fun (x, _) => tyLookup Γ' x == tyLookup Γ x)
+
+/-- LEX pair fact for the simulation's cross-calls: the primary at
+    most equal, the secondary strictly positive. -/
+theorem lex_pair_left_of_le {a b c : Nat} (h : a ≤ b) (hc : 0 < c) :
+    Prod.Lex (fun a₁ a₂ => a₁ < a₂) (fun a₁ a₂ => a₁ < a₂) (a, 0) (b, c) := by
+  rcases Nat.lt_or_eq_of_le h with h' | heq
+  · exact Prod.Lex.left _ _ h'
+  · subst heq
+    exact Prod.Lex.right _ hc
+
+mutual
 def checkSeq : SigTable → Ty → World → List Instr → TCResult
   | _, _, w, [] => .flows { exits := Bool.false, throws := Bool.false, falls := [w], assumes := [] }
   | _, r, w, .kRet :: _ =>
@@ -1307,7 +1372,13 @@ def checkSeq : SigTable → Ty → World → List Instr → TCResult
                   rest)
       | some (_ :: _) => .reject (.kRepeatTest c body) "loop entry stack is not empty"
   | sigs, r, w, .kForStart x body :: rest =>
-      -- per VERDICT ATOM of the popped list slot (see forAtomTCR).
+      -- per VERDICT ATOM of the popped list slot:
+      --  * a concrete list (empty or not): the structural simulation
+      --    (checkForList) — the empty list needs no special case: the
+      --    simulation recurses to checkSeq w₀ rest, the zero-iteration
+      --    world, with the loop variable never bound
+      --  * the any-list class: the while-loop discipline (checkForCore)
+      --  * anything else: reject
       match popA (.anyValue .list) w.σ with
       | none => .reject (.kForStart x body) "for-each over a non-list"
       | some [] =>
@@ -1315,32 +1386,27 @@ def checkSeq : SigTable → Ty → World → List Instr → TCResult
           | t :: _ =>
               let w₀ := { w with σ := [] }
               t.foldl (fun accA a => mergeTC accA
-                (forAtomTCR (.kForStart x body)
-                  (checkSeq sigs r w₀ rest)
-                  (checkLoopBody (checkSeq sigs r
-                      { w₀ with Γ := (x, anyT) :: w₀.Γ } body)
-                    (.kForStart x body) []
-                    (fun wsf => wsf.foldl (fun accE u =>
-                       mergeTC accE (checkSeq sigs r u rest)) noFlows))
-                  a)) vacOk
+                (match a with
+                 | .isValue (.listV vs) =>
+                     -- the concrete atom: the STRUCTURAL SIMULATION. The
+                     -- world is an argument of checkSeq, so the popped
+                     -- slot's exact list is available here; the measure
+                     -- pair (sfuel, secondary) admits the cross-call
+                     checkForList sigs r w₀ x body rest vs
+                 | .anyValue .list =>
+                     mergeTC (checkSeq sigs r w₀ rest)
+                       (checkLoopIter sigs r { w₀ with Γ := (x, anyT) :: w₀.Γ }
+                         (x :: instrsWrites body) body rest (.kForStart x body)
+                         ((x :: instrsWrites body).length * 16 + 8))
+                 | _ => .reject (.kForStart x body) "for-each over a non-list")) vacOk
           | [] => .reject (.kForStart x body) "for-each over a non-list"
       | some (_ :: _) => .reject (.kForStart x body) "loop entry stack is not empty"
   | sigs, r, w, .kForBody x elems body :: rest =>
-      -- the re-arm: elements remain, so one more iteration runs with
-      -- the loop variable at the bare top (conservative for the
-      -- tail of the list); no elements left means the loop is done.
-      match w.σ with
-      | [] =>
-          match elems with
-          | [] => checkSeq sigs r w rest
-          | _ =>
-              mergeTC (checkSeq sigs r w rest)
-                (checkLoopBody (checkSeq sigs r
-                    { w with Γ := (x, anyT) :: w.Γ } body)
-                  (.kForBody x [] body) []
-                  (fun wsf => wsf.foldl (fun accF u =>
-                     mergeTC accF (checkSeq sigs r u rest)) noFlows))
-      | _ => .reject (.kForBody x [] body) "loop entry stack is not empty"
+      -- the re-arm: the elems are CONCRETE in the instruction — the
+      -- check is the structural simulation of their execution; the
+      -- machine's re-arm does not gate the stack (it just expands),
+      -- and neither does the simulation
+      checkForList sigs r w x body rest elems
   | sigs, r, w, .kAssert :: rest =>
       -- assert, per VERDICT ATOM. The machine continues ONLY on
       -- .boolean true; false and every non-boolean are LOUD. The
@@ -1370,18 +1436,84 @@ def checkSeq : SigTable → Ty → World → List Instr → TCResult
           .reject i ("world stack mismatch: " ++ toString (repr w))
       | some ws' =>
           forkTC i ws' (fun u => checkSeq sigs r u rest)
-termination_by _ _ _ is => sfuel is
+termination_by _ _ _ is => (sfuel is, 0)
 decreasing_by
   all_goals
     first
-      | exact sfuel_ite_append_true t e rest
-      | exact sfuel_ite_append_false t e rest
-      | exact sfuel_cons_gt _ _
-      | (simp only [sfuel_cons, ifuel, efuel]; omega)
-      | (simp only [sfuel_cons, ifuel]; omega)
+      | exact Prod.Lex.left _ _ (sfuel_ite_append_true t e rest)
+      | exact Prod.Lex.left _ _ (sfuel_ite_append_false t e rest)
+      | exact Prod.Lex.left _ _ (sfuel_cons_gt _ _)
+      | (apply Prod.Lex.left; simp only [sfuel_cons, ifuel, efuel]; omega)
+      | (apply Prod.Lex.left; simp only [sfuel_cons, ifuel]; omega)
+      | (apply Prod.Lex.left; simp only [sfuel_cons, ifuel, List.length_cons,
+          Nat.mul_succ, Nat.add_assoc]; omega)
       | (exfalso; simp_all)
+      | (apply Prod.Lex.left; omega)
       | omega
-      | (rename_i l; exact absurd rfl (by intro _; exact l.elim))
+
+/-- The loop-invariant FIXED POINT: check the body at the current
+    invariant, join the falls into it, and REPEAT until the join
+    changes no binding — at which point every fall world is below the
+    invariant by construction (the join dominates its operands), so
+    the invariant is closed and the tail is checked there. The
+    iteration terminates because each written variable's binding only
+    ever gains GENERALIZED atoms (the anyValue-tag forms — finitely
+    many per variable), so the increasing chain stabilizes; the fuel
+    encodes exactly that headroom (variables × generic atoms), and
+    its exhaustion means the invariant did not close — a conservative
+    reject. -/
+def checkLoopIter (sigs : SigTable) (r : Ty) (w : World)
+    (writes : List «String») (body rest : List Instr)
+    (site : Instr) (fuel : Nat) : TCResult :=
+  match fuel with
+  | 0 => .reject site "loop invariant did not stabilize"
+  | fuel + 1 =>
+      match checkSeq sigs r w body with
+      | .reject s why => .reject s why
+      | .flows fb =>
+          if worldsStacksEmpty fb.falls then
+            let Γ' := loopJoinEnv w.η w.Γ fb.falls writes
+            if envStable Γ' w.Γ then
+              match checkSeq sigs r { w with Γ := Γ' } rest with
+              | .flows fr => .flows
+                  { exits := fb.exits || fr.exits
+                  , throws := fb.throws || fr.throws
+                  , falls := fr.falls
+                  , assumes := fb.assumes ++ fr.assumes }
+              | res => res
+            else
+              checkLoopIter sigs r { w with Γ := Γ' } writes body rest site fuel
+          else .reject site "loop body is not stack-neutral"
+  termination_by (sfuel body + sfuel rest + 3, fuel)
+  decreasing_by
+    all_goals
+      first
+        | (apply Prod.Lex.left; omega)
+        | (apply Prod.Lex.right <;> first | rfl | omega)
+
+/-- The for-each over a CONCRETE list: the structural simulation.
+    One kEval/kSet/body block per element — exactly the instruction
+    sequence the machine runs — with each block's fall worlds feeding
+    the next block. This IS the machine's execution, so the check and
+    the semantics agree by construction. -/
+def checkForList (sigs : SigTable) (r : Ty) (w : World) (x : «String»)
+    (body rest : List Instr) : List JSValue → TCResult
+  | [] => checkSeq sigs r w rest
+  | v :: vs' =>
+      match checkSeq sigs r w (.kEval (.const v) :: .kSet x :: body) with
+      | .reject s why => .reject s why
+      | .flows fb =>
+          fb.falls.foldl (fun acc u =>
+            mergeTC acc (checkForList sigs r u x body rest vs')) noFlows
+  termination_by elems => (sfuel body + sfuel rest + 3, elems.length + 1)
+  decreasing_by
+    all_goals
+      first
+        | (apply Prod.Lex.left; omega)
+        | (apply Prod.Lex.right <;> first | rfl | (simp only [List.length_cons]; omega))
+        | exact lex_pair_left_of_le
+            (by simp only [sfuel_cons, ifuel, efuel]; omega) (by omega)
+end
 
 def forAtomTC (sigs : SigTable) (r : Ty) (w : World) (x : «String»)
     (body rest : List Instr) : VTy → TCResult
