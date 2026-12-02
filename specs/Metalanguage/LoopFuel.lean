@@ -1722,3 +1722,46 @@ theorem loopJoinEnv_envLe {η : HeapCallableTy} {Γ' Γ : TyEnv}
         | some t => rfl
   · -- component 2: refinement
     exact loopJoinEnv_envLe_le hcovΓ hcov
+
+/-- Option membership reads as an equation. -/
+theorem mem_option_eq {a : Ty} : ∀ {o : Option Ty}, a ∈ o → o = some a := by
+  intro o h
+  cases o with
+  | none => exact absurd h (by simp)
+  | some b => cases h; rfl
+
+/-- An equation gives Option membership. -/
+theorem mem_option_of_eq {a : Ty} {o : Option Ty} (h : o = some a) : a ∈ o := by
+  rw [h]
+  rfl
+
+/-- A nonempty gen forces a nonempty collection. -/
+theorem genTy_nonempty_ts {η : HeapCallableTy} {ts : List Ty}
+    (h : generalizeTy η ts.flatten ≠ []) : ts ≠ [] := by
+  intro hnil
+  rw [hnil] at h
+  exact h rfl
+
+/- ## The envLe third component — the precise remaining gap.
+
+    The nonempty-preservation needs the falls' BINDING-level
+    nonempty preservation, a strengthening of TsPreserved: the
+    coarse binding-collection nonempty is not enough (a collected
+    binding can itself be empty), and neither is the refined
+    collection's nonemptiness (same reason). What is needed:
+
+      BindingsNonemptyPreserved: for each written x, if some
+      coarse fall binds x with a NONEMPTY binding, then some
+      refined fall binds x with a nonempty binding.
+
+    Equivalently (via envCov's some-preservation): every coarse
+    nonempty binding's covering refined binding is nonempty —
+    the falls-level image of the envLe's own third component.
+    This is the same body-level same-paths shape as TsPreserved,
+    one level deeper (nonempty bindings, not just bindings).
+
+    With it, the third component's route: the coarse pair
+    binding t ≠ [] splits on its atoms — cur-side atoms route
+    through the input envLe's third component; gen-side atoms
+    route through the binding-level preservation into the
+    refined gen, making the refined pair binding nonempty. -/
