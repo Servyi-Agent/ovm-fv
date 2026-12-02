@@ -8910,7 +8910,159 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
   case case47 =>
     intro w' h
     simp [checkSeq, specLe, *]
-  case case48 => sorry
+  case case48 =>
+    rename_i sigs r w x body rest hpop ts σ' hσ w₀ ih3 ih2 ih1
+    intro w' h
+    obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := h
+    cases hσs : w.σ with
+    | nil => simp [hσs, popA, popTy] at hpop
+    | cons tc σc =>
+        cases hσs' : w'.σ with
+        | nil => exfalso; simp [hσs, hσs', stackLe] at hσle
+        | cons tc' σc' =>
+            rw [hσs] at hpop
+            rw [hσs, hσs'] at hσle
+            rw [hσs, hσs'] at hcovσ
+            obtain ⟨hslot, hrest⟩ := hσle
+            obtain ⟨hcovt, -⟩ := hcovσ
+            have hnilc : σc = [] := by
+              simp only [popA, popTy] at hpop
+              split at hpop
+              · exact Option.some.inj hpop
+              · exact absurd hpop (by simp)
+            subst hnilc
+            have hpopc : popA (.anyValue .list) (tc :: []) = some [] := by
+              simpa [popA] using hpop
+            obtain ⟨hnil2, hpop2⟩ := popTy_some_nil_cov hslot hrest hpopc
+            have hnilc' : σc' = [] := by
+              cases hσc' : σc' with
+              | nil => rfl
+              | cons b bs =>
+                  rw [hσc'] at hrest
+                  exact absurd hrest (by simp [stackLe])
+            subst hnilc'
+            have hpopA' : popA (.anyValue .list) (tc' :: []) = some [] := by
+              simpa [popA] using hpop2
+            have hw0 : worldLe { w' with σ := [] } { w with σ := [] } :=
+              ⟨hη, hΓ, by simp [stackLe], hcovΓ, by simp [stackCov]⟩
+            have hanyT : worldLe
+                { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] }
+                { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] } :=
+              ⟨hη, envLe_cons hΓ (slotLe_refl _), by simp [stackLe],
+                envCov_cons hcovΓ (tyCov_refl _ _), by simp [stackCov]⟩
+            have hpoint : ∀ (b a : VTy), atomCov w'.η b a →
+                specLe
+                  (match b with
+                   | .isValue (.listV vs) =>
+                       checkForList sigs r
+                         { η := w'.η, Γ := w'.Γ, σ := [] } x body rest vs
+                   | .anyValue .list =>
+                       mergeTC (checkSeq sigs r { η := w'.η, Γ := w'.Γ, σ := [] } rest)
+                         (checkLoopIter sigs r
+                           { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] }
+                           (x :: instrsWrites body) body rest (.kForStart x body)
+                           ((x :: instrsWrites body).length * 16 + 8))
+                   | _ => .reject (.kForStart x body) "for-each over a non-list")
+                  (match a with
+                   | .isValue (.listV vs) =>
+                       checkForList sigs r
+                         { η := w.η, Γ := w.Γ, σ := [] } x body rest vs
+                   | .anyValue .list =>
+                       mergeTC (checkSeq sigs r { η := w.η, Γ := w.Γ, σ := [] } rest)
+                         (checkLoopIter sigs r
+                           { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] }
+                           (x :: instrsWrites body) body rest (.kForStart x body)
+                           ((x :: instrsWrites body).length * 16 + 8))
+                   | _ => .reject (.kForStart x body) "for-each over a non-list") := by
+              intro b a hac
+              cases a with
+              | isValue vv =>
+                  cases vv with
+                  | listV vs =>
+                      have hm := atomCov_tmoves hac
+                      have hlist : b = VTy.isValue (JSValue.listV vs) := by
+                        cases b with
+                        | isValue vv' =>
+                            cases vv' with
+                            | listV vs' =>
+                                simp only [tmovesV, beq_iff_eq] at hm
+                                exact congrArg VTy.isValue hm
+                            | undefined | null | boolean _ | number _ | str _
+                            | obj _ | descV _ | compl _ _ =>
+                                exact absurd hm (by simp [tmovesV])
+                        | complN _ | complT | anyValue _ | desc _ | notPresent =>
+                            exact absurd hm (by simp [tmovesV])
+                      subst hlist
+                      exact ih3 vs hsc _ hw0
+                  | undefined | null | boolean _ | number _ | str _
+                  | obj _ | descV _ | compl _ _ => exact trivial
+              | anyValue cc =>
+                  cases cc with
+                  | list =>
+                      cases b with
+                      | isValue vv' =>
+                          cases vv' with
+                          | listV vs' =>
+                              -- the MIXED atom: the concrete simulation
+                              -- must refine the while-trick at the class.
+                              -- THE composition blocker (issue: for-each SR).
+                              sorry
+                          | undefined | null | boolean _ | number _ | str _
+                          | obj _ | descV _ | compl _ _ =>
+                              exact absurd (atomCov_tmoves hac)
+                                (by simp [tmovesV, tagOf])
+                      | anyValue cc' =>
+                          cases cc' with
+                          | list =>
+                              exact specLe_merge (ih2 hsc _ hw0) (ih1 hsc _ hanyT)
+                          | undef | null | bool | num | str | obj _ | desc =>
+                              exact absurd (atomCov_tmoves hac) (by simp [tmovesV])
+                      | complN _ | complT | desc _ | notPresent =>
+                          exact absurd (atomCov_tmoves hac) (by simp [tmovesV])
+                  | undef | null | bool | num | str | obj _ | desc =>
+                      exact trivial
+              | complN _ | complT | desc _ | notPresent => exact trivial
+            simp only [checkSeq]
+            rw [hσs, hσs', hpopc, hpopA']
+            dsimp only
+            cases hcoarse : tc.foldl (fun accA a => mergeTC accA
+                (match a with
+                 | .isValue (.listV vs) =>
+                     checkForList sigs r
+                       { η := w.η, Γ := w.Γ, σ := [] } x body rest vs
+                 | .anyValue .list =>
+                     mergeTC (checkSeq sigs r { η := w.η, Γ := w.Γ, σ := [] } rest)
+                       (checkLoopIter sigs r
+                         { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] }
+                         (x :: instrsWrites body) body rest (.kForStart x body)
+                         ((x :: instrsWrites body).length * 16 + 8))
+                 | _ => .reject (.kForStart x body) "for-each over a non-list")) vacOk with
+            | reject s why => exact specLe_reject _
+            | flows fr =>
+                obtain ⟨fr', hfr', hcovf⟩ :=
+                  fold_specLe_vac (R := atomCov w'.η) tc tc' fr hcovt hpoint hcoarse
+                have hrew : specLe
+                    (List.foldl (fun accA a =>
+                      mergeTC accA
+                        (match a with
+                         | .isValue (.listV vs) =>
+                             checkForList sigs r
+                               { η := w'.η, Γ := w'.Γ, σ := [] } x body rest vs
+                         | .anyValue .list =>
+                             mergeTC (checkSeq sigs r
+                               { η := w'.η, Γ := w'.Γ, σ := [] } rest)
+                               (checkLoopIter sigs r
+                                 { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] }
+                                 (x :: instrsWrites body) body rest
+                                 (.kForStart x body)
+                                 ((x :: instrsWrites body).length * 16 + 8))
+                         | _ => .reject (.kForStart x body)
+                             "for-each over a non-list")) vacOk tc')
+                    (TCResult.flows fr) := by
+                  rw [hfr']
+                  exact hcovf
+                exact hrew
+
   case case49 =>
     rename_i sigs r w x body rest hpop hσ
     intro w' h
