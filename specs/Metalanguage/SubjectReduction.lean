@@ -5342,202 +5342,6 @@ theorem frameTyped_kEval_const {sigs : SigTable} {η : HeapCallableTy} {v : JSVa
   rw [checkSeq_kEval_const hok] at h
   exact h
 
-/- ## Proof layer XVIIb: the kForStart transfer (for-each head)
-
-    The head pops the list and materializes the stepper (kForBody);
-    the atom-fold's zero/element cases ARE the kForBody checker's
-    exhausted/remaining cases, so the transfer is two merge-vacOk
-    extractions plus the site-irrelevance of checkLoopBody. -/
-
-/-- General merge-vacOk extraction (merge_vacOk_partial, stated for
-    any TCResult): a flows outcome with empty falls forces the
-    merged-in result itself to be flows with empty falls. -/
-theorem merge_vacOk_flows {res : TCResult} {fb : Flows}
-    (h : mergeTC vacOk res = TCResult.flows fb)
-    (ht : partialTerminal fb = Bool.true) :
-    ∃ fbr, res = TCResult.flows fbr ∧ partialTerminal fbr = Bool.true := by
-  cases hres : res with
-  | reject s w =>
-      rw [hres] at h
-      exact TCResult.noConfusion h
-  | flows fbr =>
-      refine ⟨fbr, rfl, ?_⟩
-      have hmerge : mergeTC vacOk (TCResult.flows fbr)
-          = TCResult.flows
-              { exits := Bool.false || fbr.exits, throws := Bool.false || fbr.throws,
-                falls := [] ++ fbr.falls,
-                diverges := Bool.false || fbr.diverges,
-                assumes := [] ++ fbr.assumes } := rfl
-      rw [hres, hmerge] at h
-      have hinj := TCResult.flows.inj h
-      subst hinj
-      exact ht
-
-/-- mergeTC's right-position reject dominates: no left argument can
-    turn the merge into a flows outcome. -/
-theorem mergeTC_reject_right_flows {X : TCResult} {s : Instr} {w : «String»} {f : Flows}
-    (h : mergeTC X (TCResult.reject s w) = TCResult.flows f) : False := by
-  cases X with
-  | reject s' w' => exact TCResult.noConfusion h
-  | flows fz =>
-      have hrej : mergeTC (TCResult.flows fz) (TCResult.reject s w)
-          = TCResult.reject s w := rfl
-      rw [hrej] at h
-      exact TCResult.noConfusion h
-
-/-- checkLoopBody's site argument is irrelevant while the outcome is
-    flows: the site only names the non-neutral reject. -/
-theorem checkLoopBody_site_flows {rbody : TCResult} {site₁ site₂ : Instr}
-    {σ₀ : List Ty} {k : Worlds → TCResult} {fb : Flows}
-    (h : checkLoopBody rbody site₁ σ₀ k = TCResult.flows fb) :
-    checkLoopBody rbody site₂ σ₀ k = TCResult.flows fb := by
-  cases rbody with
-  | reject s w =>
-      rw [checkLoopBody] at h
-      exact TCResult.noConfusion h
-  | flows fbody =>
-      simp only [checkLoopBody] at h ⊢
-      by_cases hneu : fbody.falls.all (fun w =>
-          w.σ.length == σ₀.length
-            && (List.zip w.σ σ₀).all (fun (t, u) => tmoves t u)) = true
-      · rw [if_pos hneu] at h ⊢
-        exact h
-      · rw [if_neg hneu] at h
-        exact TCResult.noConfusion h
-
-/-- kForStart at the singleton list slot: the atom-fold over the
-    singleton is exactly the vacOk-merge of forAtomTCR at that atom. -/
-theorem checkSeq_kForStart_singleton {sigs : SigTable} {r : Ty} {W : World}
-    {x : «String»} {body rest : List Instr} {vs : List JSValue}
-    (hσ : W.σ = [[VTy.isValue (JSValue.listV vs)]]) :
-    checkSeq sigs r W (Instr.kForStart x body :: rest)
-      = mergeTC vacOk
-          (forAtomTCR (Instr.kForStart x body)
-            (checkSeq sigs r { W with σ := [] } rest)
-            (checkLoopBody (checkSeq sigs r
-                { W with σ := [], Γ := (x, anyT) :: W.Γ } body)
-              (Instr.kForStart x body) []
-              (fun wsf => wsf.foldl (fun accE u =>
-                 mergeTC accE (checkSeq sigs r u rest)) noFlows))
-            (VTy.isValue (JSValue.listV vs))) := by
-  simp only [checkSeq, hσ, popA, popTy, tmoves, tmovesV, tagOf,
-    List.all_cons, List.all_nil, List.any_cons, List.any_nil,
-    List.foldl_cons, List.foldl_nil]
-  simp
-
-/-- kForBody at the empty stack, exhausted: the loop is done. -/
-theorem checkSeq_kForBody_nil {sigs : SigTable} {r : Ty} {W : World}
-    {x : «String»} {body rest : List Instr}
-    (hσ : W.σ = []) :
-    checkSeq sigs r W (Instr.kForBody x [] body :: rest)
-      = checkSeq sigs r W rest := by
-  simp only [checkSeq, hσ]
-
-/-- kForBody at the empty stack, elements remaining: the merge of the
-    zero world and one more anyT-element iteration. -/
-theorem checkSeq_kForBody_cons {sigs : SigTable} {r : Ty} {W : World}
-    {x : «String»} {body rest : List Instr} {v : JSValue} {vs : List JSValue}
-    (hσ : W.σ = []) :
-    checkSeq sigs r W (Instr.kForBody x (v :: vs) body :: rest)
-      = mergeTC (checkSeq sigs r W rest)
-          (checkLoopBody (checkSeq sigs r
-              { W with Γ := (x, anyT) :: W.Γ } body)
-            (Instr.kForBody x [] body) []
-            (fun wsf => wsf.foldl (fun accF u =>
-               mergeTC accF (checkSeq sigs r u rest)) noFlows)) := by
-  simp only [checkSeq, hσ]
-
-/-- kForStart transfer: the head pops the list and materializes the
-    stepper. The premise forces the list to be the only slot (the
-    checker rejects a nonempty loop-entry stack); the atom-fold's
-    zero/merge cases are then exactly the kForBody checker's
-    exhausted/remaining cases. -/
-theorem frameTyped_kForStart {sigs : SigTable} {η : HeapCallableTy} {r : Ty}
-    {x : «String»} {body rest : List Instr} {env : Env} {eval : List JSValue}
-    {vs : List JSValue} {ret : «String»}
-    (h : frameTyped sigs η r ⟨Instr.kForStart x body :: rest, env, .listV vs :: eval, ret⟩) :
-    frameTyped sigs η r ⟨Instr.kForBody x vs body :: rest, env, eval, ret⟩ := by
-  simp only [frameTyped, frameWorld, Fr.stmts, Fr.env, Fr.eval, List.map_cons] at h ⊢
-  cases hev : eval with
-  | nil =>
-      subst hev
-      simp only [List.map_nil, typeOfV, normalizeAtom] at h ⊢
-      rw [checkSeq_kForStart_singleton rfl] at h
-      cases hvs : vs with
-      | nil =>
-          subst hvs
-          simp only [forAtomTCR] at h
-          rw [checkSeq_kForBody_nil rfl]
-          cases hm : mergeTC vacOk
-              (checkSeq sigs r { η := η, Γ := envTyOf η env, σ := [] } rest) with
-          | reject s w => rw [hm] at h; exact h.elim
-          | flows fb =>
-              obtain ⟨fz, hz, hpt⟩ := merge_vacOk_flows hm (by rw [hm] at h; exact h)
-              rw [hz]
-              exact hpt
-      | cons v vs' =>
-          subst hvs
-          simp only [forAtomTCR] at h
-          rw [checkSeq_kForBody_cons rfl]
-          cases hscr : mergeTC vacOk
-              (mergeTC (checkSeq sigs r { η := η, Γ := envTyOf η env, σ := [] } rest)
-                (checkLoopBody (checkSeq sigs r
-                    { η := η, Γ := (x, anyT) :: envTyOf η env, σ := [] } body)
-                  (Instr.kForStart x body) []
-                  (fun wsf => wsf.foldl (fun accE u =>
-                     mergeTC accE (checkSeq sigs r u rest)) noFlows))) with
-          | reject s w =>
-              rw [hscr] at h
-              exact h.elim
-          | flows fbM =>
-              obtain ⟨fM, hM, hptM⟩ := merge_vacOk_flows hscr (by rw [hscr] at h; exact h)
-              cases hE : checkLoopBody (checkSeq sigs r
-                  { η := η, Γ := (x, anyT) :: envTyOf η env, σ := [] } body)
-                (Instr.kForStart x body) []
-                (fun wsf => wsf.foldl (fun accE u =>
-                   mergeTC accE (checkSeq sigs r u rest)) noFlows) with
-              | reject s w =>
-                  rw [hE] at hM
-                  exact (mergeTC_reject_right_flows hM).elim
-              | flows fe₁ =>
-                  rw [hE] at hM
-                  rw [checkLoopBody_site_flows hE]
-                  rw [hM]
-                  exact hptM
-  | cons w eval' =>
-      rw [hev] at h
-      simp only [checkSeq, popA, popTy, tmoves, tmovesV, tagOf,
-        List.all_cons, List.all_nil, List.any_cons, List.any_nil,
-        normalizeAtom, typeOfV, List.map_cons, reduceIte] at h
-      simp at h
-
-/-- The loud kForStart states: the type machine rejects an empty stack. -/
-theorem frameTyped_kForStart_reject_nil {sigs : SigTable} {η : HeapCallableTy} {r : Ty}
-    {x : «String»} {body rest : List Instr} {env : Env} {ret : «String»} :
-    frameTyped sigs η r ⟨Instr.kForStart x body :: rest, env, [], ret⟩ = False := by
-  simp only [frameTyped, frameWorld, List.map, checkSeq, popA, popTy]
-
-/-- The loud kForStart states: the type machine rejects a non-list. -/
-theorem frameTyped_kForStart_reject_nonlist {sigs : SigTable} {η : HeapCallableTy}
-    {r : Ty} {x : «String»} {body rest : List Instr} {env : Env}
-    {eval' : List JSValue} {ret : «String»} {v : JSValue}
-    (hv : ∀ vs, v ≠ JSValue.listV vs) :
-    frameTyped sigs η r ⟨Instr.kForStart x body :: rest, env, v :: eval', ret⟩ = False := by
-  cases v with
-  | listV vs => exact absurd rfl (hv vs)
-  | undefined | null | boolean _ | number _ | str _ | obj _ | descV _ =>
-      simp only [frameTyped, frameWorld, List.map, List.map_cons, typeOfV,
-        normalizeAtom, checkSeq, popA, popTy, tmoves, tmovesV, tagOf,
-        List.all_cons, List.all_nil, List.any_cons, List.any_nil]
-      simp
-  | compl a b =>
-      cases a <;>
-        simp only [frameTyped, frameWorld, List.map, List.map_cons, typeOfV,
-          normalizeAtom, checkSeq, popA, popTy, tmoves, tmovesV, tagOf,
-          List.all_cons, List.all_nil, List.any_cons, List.any_nil]
-      all_goals simp
-
-
 /- ## Proof layer XVIII: THE SR_arm PREDICATE and the arm theorems
 
     SR_arm h s r, literally as specified: s is ANY value machine
@@ -6334,62 +6138,6 @@ theorem SR_kSet (sigs : SigTable) (reg : AOReg) (η : HeapCallableTy)
                 ⟨frameTyped_kSet hpre.2.2.2.1.1, hpre.2.2.2.1.2⟩, ?_⟩
               rw [machineRet_head_swap]
               exact hpre.2.2.2.2
-
-/-- The kForStart arm: the head pops the list and materializes the
-    stepper; the loud states (empty stack, non-list) are untyped. -/
-theorem SR_kForStart (sigs : SigTable) (reg : AOReg) (η : HeapCallableTy)
-    (x : «String») (body : List Instr) (s : FM) (r : Ty) :
-    SR_arm sigs reg η (Instr.kForStart x body) s r := by
-  intro _ _ _ hpre
-  cases s with
-  | fdone v fs heap nl n => exact ⟨η, hpre⟩
-  | fell fs heap nl n => exact ⟨η, hpre⟩
-  | frames fs heap nl =>
-      cases fs with
-      | nil => exact ⟨η, hpre⟩
-      | cons f fs' =>
-          obtain ⟨stmts, env, eval, ret⟩ := f
-          simp only [withHead, stateTyped, framesTypedFrom] at hpre ⊢
-          cases eval with
-          | nil =>
-              have h1 : frameTyped sigs η (sigRetTy sigs ret)
-                  ⟨Instr.kForStart x body :: stmts, env, [], ret⟩ := hpre.2.2.2.1.1
-              rw [frameTyped_kForStart_reject_nil] at h1
-              exact h1.elim
-          | cons w eval' =>
-              cases w with
-              | listV vs =>
-                  refine ⟨η, hpre.1, ?_,
-                    framesWf_cons_intro (f := ⟨Instr.kForBody x vs body :: stmts, env, eval', ret⟩)
-                      ?_ hpre.2.2.1.2,
-                    ⟨frameTyped_kForStart hpre.2.2.2.1.1, hpre.2.2.2.1.2⟩, ?_⟩
-                  · exact heapOk_cons_mono
-                      (f := ⟨Instr.kForStart x body :: stmts, env, JSValue.listV vs :: eval', ret⟩)
-                      (g := ⟨Instr.kForBody x vs body :: stmts, env, eval', ret⟩) (by
-                      intro l hl
-                      show l ∈ (locsOf (JSValue.listV vs) ++ List.flatMap locsOf eval')
-                          ++ List.flatMap locsOf (List.map Prod.snd env)
-                      rcases List.mem_append.mp hl with hl | hl
-                      · exact List.mem_append.mpr (Or.inl (List.mem_append.mpr (Or.inr hl)))
-                      · exact List.mem_append.mpr (Or.inr hl)) hpre.2.1
-                  · refine ⟨instrWf_kForBody_intro ?_
-                      (instrWf_kForStart_elim hpre.2.2.1.1.1), hpre.2.2.1.1.2⟩
-                    intro l hl
-                    have hll : l ∈ locsList vs := mem_locsList_of_flatMap vs l hl
-                    have hlocs : locsOf (JSValue.listV vs) = locsList vs := by simp [locsOf]
-                    have hmem : l ∈ (locsOf (JSValue.listV vs) ++ List.flatMap locsOf eval')
-                        ++ List.flatMap locsOf (List.map Prod.snd env) :=
-                      List.mem_append.mpr (Or.inl (List.mem_append.mpr
-                        (Or.inl (by rw [hlocs]; exact hll))))
-                    exact hpre.2.1.1 l hmem
-                  · rw [machineRet_head_swap]
-                    exact hpre.2.2.2.2
-              | undefined | null | boolean _ | number _ | str _ | obj _ | descV _ | compl _ _ =>
-                  have h1 : frameTyped sigs η (sigRetTy sigs ret)
-                      ⟨Instr.kForStart x body :: stmts, env, _ :: eval', ret⟩ := hpre.2.2.2.1.1
-                  rw [frameTyped_kForStart_reject_nonlist
-                    (by intro vs hv; exact JSValue.noConfusion hv)] at h1
-                  exact h1.elim
 
 /-- The kEval-const arm (a pushing arm; all value shapes). -/
 theorem SR_kEval_const (sigs : SigTable) (reg : AOReg) (η : HeapCallableTy)
@@ -8281,6 +8029,73 @@ theorem checkRepeatWhileCore_specLe {sigs : SigTable} {r : Ty}
 
 
 
+/-- checkForCore is worldLe-covariant in its parameters (mirrors
+    checkRepeatWhileCore_specLe): the refined entry's falls join to a
+    refinement of the coarse join, and every gate transfers. -/
+theorem checkForCore_specLe {r : Ty} {w' w : World} {x : «String»}
+    {body rest : List Instr} {site : Instr}
+    {bodyEntry' bodyEntry bodyInvariant' bodyInvariant
+     tailInvariant' tailInvariant : TCResult}
+    (hw : worldLe w' w)
+    (hbodyEntry : specLe bodyEntry' bodyEntry)
+    (hbodyInvariant : specLe bodyInvariant' bodyInvariant)
+    (htailInvariant : specLe tailInvariant' tailInvariant) :
+    specLe (checkForCore r w' x body rest site
+        bodyEntry' bodyInvariant' tailInvariant')
+      (checkForCore r w x body rest site
+        bodyEntry bodyInvariant tailInvariant) := by
+  obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := hw
+  cases hb : bodyEntry with
+  | reject s why =>
+      simp_all [checkForCore]
+      exact trivial
+  | flows fb =>
+      rw [hb] at hbodyEntry
+      obtain ⟨fb', hbr, hbcov⟩ := specLe_flows_elim hbodyEntry
+      cases hneu : worldsStacksEmpty fb.falls with
+      | false =>
+          simp only [checkForCore, hbr, hneu, specLe]
+          exact trivial
+      | true =>
+          have hneu' : worldsStacksEmpty fb'.falls = Bool.true :=
+            worldsStacksEmpty_cov hbcov hneu
+          cases hinv : bodyInvariant with
+          | reject s why =>
+              simp only [checkForCore, hbr, hinv, hneu, hneu', specLe]
+              exact trivial
+          | flows fj =>
+              rw [hinv] at hbodyInvariant
+              obtain ⟨fj', hinvr, hjcov⟩ := specLe_flows_elim hbodyInvariant
+              by_cases hstack : worldsStacksEmpty fj.falls = Bool.true
+              · by_cases hgen : envGenericStable w.η
+                    (genericJoinEnv w.η w.Γ fb.falls (x :: instrsWrites body)) fj.falls
+                    (x :: instrsWrites body) = Bool.true
+                · have hneuj' : worldsStacksEmpty fj'.falls = Bool.true :=
+                    worldsStacksEmpty_cov hjcov hstack
+                  have hstable' : worldsStacksEmpty fj'.falls = Bool.true
+                      ∧ envGenericStable w'.η
+                        (genericJoinEnv w'.η w'.Γ fb'.falls (x :: instrsWrites body)) fj'.falls
+                        (x :: instrsWrites body) = Bool.true :=
+                    ⟨hneuj',
+                      envGenericStable_genericJoinEnv w'.η w'.Γ fb'.falls
+                        (x :: instrsWrites body)⟩
+                  cases ht : tailInvariant with
+                  | reject s why =>
+                      simp only [checkForCore, hbr, hinvr, ht, hneu, hneu', hstack,
+                        hgen, hstable', specLe]
+                      exact trivial
+                  | flows fr =>
+                      rw [ht] at htailInvariant
+                      obtain ⟨fr', htr, htcov⟩ := specLe_flows_elim htailInvariant
+                      simp only [checkForCore, hbr, hinvr, htr, hneu, hneu', hstack,
+                        hgen, hstable', specLe]
+                      exact specLe_flows_intro htcov
+                · simp only [checkForCore, hbr, hinvr, hneu, hneu', hstack, hgen,
+                    specLe]
+                  exact trivial
+              · simp only [checkForCore, hbr, hinvr, hneu, hneu', hstack, specLe]
+                exact trivial
+
 theorem checkRepeatWhileAux_specLe {sigs : SigTable} {r : Ty}
     {w' w : World} {c : Expr} {body rest : List Instr}
     {entryTy' entryTy : Option Ty}
@@ -8569,6 +8384,8 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
     ∀ (w' : World), worldLe w' w →
       specLe (checkSeq sigs r w' seq) (checkSeq sigs r w seq) := by
   induction sigs, r, w, seq using checkSeq.induct
+  case motive2 => rename_i sigs r w writes body rest site fuel; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLe (checkLoopIter sigs r w' writes body rest site fuel) (checkLoopIter sigs r w writes body rest site fuel) : Prop)
+  case motive3 => rename_i sigs r w x body rest elems; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLe (checkForList sigs r w' x body rest elems) (checkForList sigs r w x body rest elems) : Prop)
   case case1 =>
     rename_i sigs r w
     intro w' h
@@ -9094,7 +8911,7 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
     intro w' h
     simp [checkSeq, specLe, *]
   case case48 =>
-    rename_i sigs r w x body rest hpop t σ' hσ w₀ ih1 ih2 ih3
+    rename_i sigs r w x body rest hpop ts σ' hσ w₀ ih3 ih2 ih1
     intro w' h
     obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := h
     cases hσs : w.σ with
@@ -9128,56 +8945,43 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
               simpa [popA] using hpop2
             have hw0 : worldLe { w' with σ := [] } { w with σ := [] } :=
               ⟨hη, hΓ, by simp [stackLe], hcovΓ, by simp [stackCov]⟩
-            have hk := fold_worlds_specLe sigs r rest
-              (fun u v huv => ih3 v hsc u huv)
             have hanyT : worldLe
-                { w' with σ := [], Γ := (x, anyT) :: w'.Γ }
-                { w with σ := [], Γ := (x, anyT) :: w.Γ } :=
+                { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] }
+                { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] } :=
               ⟨hη, envLe_cons hΓ (slotLe_refl _), by simp [stackLe],
                 envCov_cons hcovΓ (tyCov_refl _ _), by simp [stackCov]⟩
-            have hzero : specLe (checkSeq sigs r { w' with σ := [] } rest)
-                (checkSeq sigs r { w with σ := [] } rest) := ih1 hsc _ hw0
-            have hbody : specLe
-                (checkLoopBody (checkSeq sigs r { w' with σ := [], Γ := (x, anyT) :: w'.Γ } body)
-                  (.kForStart x body) []
-                  (fun wsf => wsf.foldl (fun acc u => mergeTC acc (checkSeq sigs r u rest)) noFlows))
-                (checkLoopBody (checkSeq sigs r { w with σ := [], Γ := (x, anyT) :: w.Γ } body)
-                  (.kForStart x body) []
-                  (fun wsf => wsf.foldl (fun acc u => mergeTC acc (checkSeq sigs r u rest)) noFlows)) :=
-              checkLoopBody_spec _ [] _ (ih2 hsc _ hanyT) hk
-            have hmerge : specLe
-                (mergeTC (checkSeq sigs r { w' with σ := [] } rest)
-                  (checkLoopBody (checkSeq sigs r { w' with σ := [], Γ := (x, anyT) :: w'.Γ } body)
-                    (.kForStart x body) []
-                    (fun wsf => wsf.foldl (fun acc u => mergeTC acc (checkSeq sigs r u rest)) noFlows)))
-                (mergeTC (checkSeq sigs r { w with σ := [] } rest)
-                  (checkLoopBody (checkSeq sigs r { w with σ := [], Γ := (x, anyT) :: w.Γ } body)
-                    (.kForStart x body) []
-                    (fun wsf => wsf.foldl (fun acc u => mergeTC acc (checkSeq sigs r u rest)) noFlows))) :=
-              specLe_merge hzero hbody
-            have hpoint : ∀ (a' a : VTy), atomCov w'.η a' a →
-                specLe (forAtomTCR (.kForStart x body)
-                          (checkSeq sigs r { w' with σ := [] } rest)
-                          (checkLoopBody (checkSeq sigs r
-                              { w' with σ := [], Γ := (x, anyT) :: w'.Γ } body)
-                            (.kForStart x body) []
-                            (fun wsf => wsf.foldl (fun acc u =>
-                               mergeTC acc (checkSeq sigs r u rest)) noFlows)) a')
-                  (forAtomTCR (.kForStart x body)
-                          (checkSeq sigs r { w with σ := [] } rest)
-                          (checkLoopBody (checkSeq sigs r
-                              { w with σ := [], Γ := (x, anyT) :: w.Γ } body)
-                            (.kForStart x body) []
-                            (fun wsf => wsf.foldl (fun acc u =>
-                               mergeTC acc (checkSeq sigs r u rest)) noFlows)) a) := by
-              intro a' a hac
+            have hpoint : ∀ (b a : VTy), atomCov w'.η b a →
+                specLe
+                  (match b with
+                   | .isValue (.listV vs) =>
+                       checkForList sigs r
+                         { η := w'.η, Γ := w'.Γ, σ := [] } x body rest vs
+                   | .anyValue .list =>
+                       mergeTC (checkSeq sigs r { η := w'.η, Γ := w'.Γ, σ := [] } rest)
+                         (checkLoopIter sigs r
+                           { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] }
+                           (x :: instrsWrites body) body rest (.kForStart x body)
+                           ((x :: instrsWrites body).length * 16 + 8))
+                   | _ => .reject (.kForStart x body) "for-each over a non-list")
+                  (match a with
+                   | .isValue (.listV vs) =>
+                       checkForList sigs r
+                         { η := w.η, Γ := w.Γ, σ := [] } x body rest vs
+                   | .anyValue .list =>
+                       mergeTC (checkSeq sigs r { η := w.η, Γ := w.Γ, σ := [] } rest)
+                         (checkLoopIter sigs r
+                           { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] }
+                           (x :: instrsWrites body) body rest (.kForStart x body)
+                           ((x :: instrsWrites body).length * 16 + 8))
+                   | _ => .reject (.kForStart x body) "for-each over a non-list") := by
+              intro b a hac
               cases a with
               | isValue vv =>
                   cases vv with
                   | listV vs =>
                       have hm := atomCov_tmoves hac
-                      have hlist : a' = VTy.isValue (JSValue.listV vs) := by
-                        cases a' with
+                      have hlist : b = VTy.isValue (JSValue.listV vs) := by
+                        cases b with
                         | isValue vv' =>
                             cases vv' with
                             | listV vs' =>
@@ -9189,27 +8993,28 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                         | complN _ | complT | anyValue _ | desc _ | notPresent =>
                             exact absurd hm (by simp [tmovesV])
                       subst hlist
-                      cases vs with
-                      | nil => exact hzero
-                      | cons v vs0 => exact hmerge
+                      exact ih3 vs hsc _ hw0
                   | undefined | null | boolean _ | number _ | str _
                   | obj _ | descV _ | compl _ _ => exact trivial
               | anyValue cc =>
                   cases cc with
                   | list =>
-                      cases a' with
+                      cases b with
                       | isValue vv' =>
                           cases vv' with
                           | listV vs' =>
-                              cases vs' with
-                              | nil => exact specLe_merge_right hzero
-                              | cons v vs0 => exact hmerge
+                              -- the MIXED atom: the concrete simulation
+                              -- must refine the while-trick at the class.
+                              -- THE composition blocker (issue: for-each SR).
+                              sorry
                           | undefined | null | boolean _ | number _ | str _
                           | obj _ | descV _ | compl _ _ =>
-                              exact absurd (atomCov_tmoves hac) (by simp [tmovesV, tagOf])
+                              exact absurd (atomCov_tmoves hac)
+                                (by simp [tmovesV, tagOf])
                       | anyValue cc' =>
                           cases cc' with
-                          | list => exact hmerge
+                          | list =>
+                              exact specLe_merge (ih2 hsc _ hw0) (ih1 hsc _ hanyT)
                           | undef | null | bool | num | str | obj _ | desc =>
                               exact absurd (atomCov_tmoves hac) (by simp [tmovesV])
                       | complN _ | complT | desc _ | notPresent =>
@@ -9218,38 +9023,46 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                       exact trivial
               | complN _ | complT | desc _ | notPresent => exact trivial
             simp only [checkSeq]
-            rw [hσs, hσs', hpop, hpopA']
+            rw [hσs, hσs', hpopc, hpopA']
             dsimp only
             cases hcoarse : tc.foldl (fun accA a => mergeTC accA
-                (forAtomTCR (.kForStart x body)
-                  (checkSeq sigs r { η := w.η, Γ := w.Γ, σ := [] } rest)
-                  (checkLoopBody (checkSeq sigs r
-                      { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] } body)
-                    (.kForStart x body) []
-                    (fun wsf => wsf.foldl (fun accE u =>
-                       mergeTC accE (checkSeq sigs r u rest)) noFlows))
-                  a)) vacOk with
+                (match a with
+                 | .isValue (.listV vs) =>
+                     checkForList sigs r
+                       { η := w.η, Γ := w.Γ, σ := [] } x body rest vs
+                 | .anyValue .list =>
+                     mergeTC (checkSeq sigs r { η := w.η, Γ := w.Γ, σ := [] } rest)
+                       (checkLoopIter sigs r
+                         { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] }
+                         (x :: instrsWrites body) body rest (.kForStart x body)
+                         ((x :: instrsWrites body).length * 16 + 8))
+                 | _ => .reject (.kForStart x body) "for-each over a non-list")) vacOk with
             | reject s why => exact specLe_reject _
             | flows fr =>
                 obtain ⟨fr', hfr', hcovf⟩ :=
-                  fold_specLe_vac (R := atomCov w'.η)
-                    (J := forAtomTCR (.kForStart x body)
-                           (checkSeq sigs r { η := w.η, Γ := w.Γ, σ := [] } rest)
-                           (checkLoopBody (checkSeq sigs r
-                               { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] } body)
-                             (.kForStart x body) []
-                             (fun wsf => wsf.foldl (fun acc u =>
-                                mergeTC acc (checkSeq sigs r u rest)) noFlows)))
-                    (J' := forAtomTCR (.kForStart x body)
-                           (checkSeq sigs r { η := w'.η, Γ := w'.Γ, σ := [] } rest)
-                           (checkLoopBody (checkSeq sigs r
-                               { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] } body)
-                             (.kForStart x body) []
-                             (fun wsf => wsf.foldl (fun acc u =>
-                                mergeTC acc (checkSeq sigs r u rest)) noFlows)))
-                    tc tc' fr hcovt hpoint hcoarse
-                rw [hfr']
-                exact hcovf
+                  fold_specLe_vac (R := atomCov w'.η) tc tc' fr hcovt hpoint hcoarse
+                have hrew : specLe
+                    (List.foldl (fun accA a =>
+                      mergeTC accA
+                        (match a with
+                         | .isValue (.listV vs) =>
+                             checkForList sigs r
+                               { η := w'.η, Γ := w'.Γ, σ := [] } x body rest vs
+                         | .anyValue .list =>
+                             mergeTC (checkSeq sigs r
+                               { η := w'.η, Γ := w'.Γ, σ := [] } rest)
+                               (checkLoopIter sigs r
+                                 { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] }
+                                 (x :: instrsWrites body) body rest
+                                 (.kForStart x body)
+                                 ((x :: instrsWrites body).length * 16 + 8))
+                         | _ => .reject (.kForStart x body)
+                             "for-each over a non-list")) vacOk tc')
+                    (TCResult.flows fr) := by
+                  rw [hfr']
+                  exact hcovf
+                exact hrew
+
   case case49 =>
     rename_i sigs r w x body rest hpop hσ
     intro w' h
@@ -9261,91 +9074,19 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
     simp only [checkSeq, hpop]
     exact trivial
   case case51 =>
-    rename_i sigs r w x body rest hσ ih1
-    intro w' h
-    obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := h
-    have hσs' : w'.σ = [] := by
-      cases hw' : w'.σ with
-      | nil => rfl
-      | cons a as => rw [hw', hσ] at hσle; simp [stackLe] at hσle
-    have hw : worldLe w' w := ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩
-    simp only [checkSeq, hσ, hσs']
-    exact ih1 hsc w' hw
+    rename_i sigs r w x elems body rest ih
+    intro w' hw
+    simp only [checkSeq]
+    exact ih hsc w' hw
   case case52 =>
-    rename_i sigs r w x elems body rest hσ hne ih1 ih2 ih3
-    intro w' h
-    obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := h
-    rw [hσ] at ih2
-    have hσs' : w'.σ = [] := by
-      cases hw' : w'.σ with
-      | nil => rfl
-      | cons a as => rw [hw', hσ] at hσle; simp [stackLe] at hσle
-    have hw : worldLe w' w := ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩
-    cases hcons : elems with
-    | nil => exact absurd hcons hne
-    | cons v0 vs0 =>
-        have hk := fold_worlds_specLe sigs r rest
-          (fun u v huv => ih3 v hsc u huv)
-        have hanyT : worldLe
-            { w' with Γ := (x, anyT) :: w'.Γ, σ := [] }
-            { w with Γ := (x, anyT) :: w.Γ, σ := [] } :=
-          ⟨hη, envLe_cons hΓ (slotLe_refl _), by simp [stackLe],
-            envCov_cons hcovΓ (tyCov_refl _ _), by simp [stackCov]⟩
-        have hzero : specLe (checkSeq sigs r w' rest) (checkSeq sigs r w rest) :=
-          ih1 hsc w' hw
-        have hbody : specLe
-            (checkLoopBody (checkSeq sigs r { w' with Γ := (x, anyT) :: w'.Γ, σ := [] } body)
-              (.kForBody x [] body) []
-              (fun wsf => wsf.foldl (fun acc u => mergeTC acc (checkSeq sigs r u rest)) noFlows))
-            (checkLoopBody (checkSeq sigs r { w with Γ := (x, anyT) :: w.Γ, σ := [] } body)
-              (.kForBody x [] body) []
-              (fun wsf => wsf.foldl (fun acc u => mergeTC acc (checkSeq sigs r u rest)) noFlows)) :=
-          checkLoopBody_spec _ [] _ (ih2 hsc _ hanyT) hk
-        rw [hcons] at hne
-        simp only [checkSeq]
-        rw [hσ, hσs']
-        exact specLe_merge hzero hbody
-  case case53 =>
-    rename_i sigs r w x elems body rest hσne
-    intro w' h
-    obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := h
-    cases hσ' : w'.σ with
-    | nil =>
-        cases hstack : w.σ with
-        | nil => exact absurd hstack hσne
-        | cons t σ =>
-            exfalso
-            simp [hσ', hstack, stackLe] at hσle
-    | cons t' σ'' =>
-        cases hstack : w.σ with
-        | nil =>
-            exfalso
-            simp [hσ', hstack, stackLe] at hσle
-        | cons t σ =>
-            have hrej : checkSeq sigs r w (Instr.kForBody x elems body :: rest)
-                = TCResult.reject (.kForBody x [] body)
-                    "loop entry stack is not empty" := by
-              cases elems with
-              | nil => rw [checkSeq, hstack]
-              | cons v vs =>
-                  rw [checkSeq, hstack]
-                  intro hcon
-                  exact List.cons_ne_nil _ _ hcon
-            rw [hrej]
-            exact trivial
-  case case54 =>
     rename_i sigs r w rest hσ
-    intro w' h
-    obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := h
-    have hworld : worldLe w' w := ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩
-    rw [hσ] at hσle
-    cases hσ' : w'.σ with
-    | nil => simp only [checkSeq, hσ, hσ']; exact trivial
-    | cons t' σ'' => rw [hσ'] at hσle; cases hσle
-  case case55 =>
+    intro w' hw
+    simp only [checkSeq, hσ]
+    exact trivial
+  case case53 =>
     rename_i sigs r w rest ts σ' hσ ih1
-    intro w' h
-    obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := h
+    intro w' hw
+    obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := hw
     have hworld : worldLe w' w := ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩
     rw [hσ] at hσle
     rw [hσ] at hcovσ
@@ -9388,13 +9129,17 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                 mergeTC acc (assertVerdict sigs r rest σ' w a)) vacOk)
             rw [hfr', hc]
             exact hcov
-  case case56 =>
-    rename_i sigs r w i rest hdisj hstep
+  case case54 =>
     intro w' h
-    simp only [checkSeq, hstep]
-    exact trivial
-  case case57 =>
-    rename_i sigs r w i rest n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 n19 n20 n21 n22 n23 n24 n25 n26 n27 ws hstep ih1
+    rename_i d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 d14 d15 d16 d17 d18 d19 d20 d21 d22 d23 d24 d25 d26 d27 hstep
+    rw [checkSeq]
+    rw [checkSeq]
+    rw [hstep]
+    all_goals first
+      | exact trivial
+      | exact d1 | exact d2 | exact d3 | exact d4 | exact d5 | exact d6 | exact d7 | exact d8 | exact d9 | exact d10 | exact d11 | exact d12 | exact d13 | exact d14 | exact d15 | exact d16 | exact d17 | exact d18 | exact d19 | exact d20 | exact d21 | exact d22 | exact d23 | exact d24 | exact d25 | exact d26 | exact d27
+  case case55 =>
+    rename_i sigs r w i rest e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e17 e18 e19 e20 e21 e22 e23 e24 e25 e26 e27 ws hstep ih1
     intro w' h
     obtain ⟨ws', hstep', hcov⟩ := step1_cov sigs i w' w h ws hstep
     have hne : ws ≠ [] → ws' ≠ [] := by
@@ -9403,12 +9148,66 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
     have hpoint : ∀ u' u, worldLe u' u →
         specLe (checkSeq sigs r u' rest) (checkSeq sigs r u rest) :=
       fun u' u hu => ih1 u hsc u' hu
-    simp only [checkSeq, hstep, hstep']
-    exact fork_specLe hcov hne hpoint
-
-/-- THE PARTIAL-TERMINALITY COROLLARY: specialization preserves
-    the judgment (no falls). specLe carries the falls directly —
-    no separate induction needed. -/
+    rw [checkSeq]
+    rw [checkSeq]
+    rw [hstep]
+    rw [hstep']
+    refine fork_specLe hcov hne hpoint
+    all_goals first
+      | exact trivial
+      | exact e1 | exact e2 | exact e3 | exact e4 | exact e5 | exact e6 | exact e7 | exact e8 | exact e9 | exact e10 | exact e11 | exact e12 | exact e13 | exact e14 | exact e15 | exact e16 | exact e17 | exact e18 | exact e19 | exact e20 | exact e21 | exact e22 | exact e23 | exact e24 | exact e25 | exact e26 | exact e27
+  case case56 =>
+    intro hsc w' hw
+    simp only [checkLoopIter]
+    exact trivial
+  case case57 =>
+    intro hsc w' hw
+    rename_i sigs r w writes body rest site fuel site' why hbody ih1
+    simp only [checkLoopIter, hbody]
+    exact trivial
+  case case58 => trace_state; sorry
+  case case59 =>
+    intro hsc w' hw
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
+      hrest ih2 ih1
+    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true := hstable
+    simp only [checkLoopIter, hbody, hstacks, hst]
+    cases hr : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
+    | flows fr => exact absurd hr (hrest fr)
+    | reject s why => exact trivial
+  case case60 => trace_state; sorry
+  case case61 =>
+    intro hsc w' hw
+    rename_i sigs r w writes body rest site fuel fb hflows hneu ih
+    simp only [checkLoopIter, hflows, if_neg hneu]
+    exact trivial
+  case case62 =>
+    rename_i sigs r w x body rest ih
+    intro hsc w' hw
+    simp only [checkForList]
+    exact ih hsc w' hw
+  case case63 =>
+    rename_i sigs r w x body rest v vs' site why hblock ih
+    intro hsc w' hw
+    simp only [checkForList, hblock]
+    exact trivial
+  case case64 =>
+    rename_i sigs r w x body rest v vs' fb hblock ihblock ihfall
+    intro hsc w' hw
+    have hbl := ihblock hsc w' hw
+    rw [hblock] at hbl
+    obtain ⟨fb', hbr, hbcov⟩ := specLe_flows_elim hbl
+    simp only [checkForList, hblock, hbr]
+    cases hf : fb.falls.foldl (fun acc u =>
+      mergeTC acc (checkForList sigs r u x body rest vs')) noFlows with
+    | reject s why => exact trivial
+    | flows fr =>
+        obtain ⟨fr', hfr', hfcov⟩ :=
+          fold_specLe fb.falls fb'.falls fr hbcov
+            (fun u' u hle => ihfall u hsc u' hle) hf
+        rw [hfr']
+        exact specLe_flows_intro hfcov
 theorem checkSeq_specialize_partial (sigs : SigTable) (r : Ty)
     (w w' : World) (seq : List Instr) (hsc : sigParamsClosed sigs)
     (hle : worldLe w' w) {fb : Flows}
