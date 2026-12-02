@@ -121,6 +121,9 @@ import Metalanguage.SubjectReduction
 #print axioms design_fuel_sufficient
 #print axioms eraseDups_append_filter
 #print axioms eraseDups_round_stable
+#print axioms genAtom_cov
+#print axioms genTy_cov
+#print axioms tyCov_eraseDups
 #print axioms loopJoinEnv_const
 #print axioms joinRound_iter_const
 #print axioms joinRound_no_late_new'
