@@ -1765,3 +1765,150 @@ theorem genTy_nonempty_ts {η : HeapCallableTy} {ts : List Ty}
     through the input envLe's third component; gen-side atoms
     route through the binding-level preservation into the
     refined gen, making the refined pair binding nonempty. -/
+
+/- ## The envLe third component under WORLDLE-based falls coverage.
+
+    The gap above assumed only envCov-level falls coverage. The
+    checkLoopIter consumers have the STRONGER worldLe-based
+    coverage (from specLe_flows_elim), and worldLe's envLe carries
+    the third component per fall — which is exactly
+    BindingsNonemptyPreserved, for free. -/
+
+/-- Core: if the refined input binds x nonempty, or some refined
+    fall binds x nonempty, then the refined join's x-lookup answers
+    a nonempty binding. -/
+theorem loopJoinEnv_nonempty_src {η : HeapCallableTy} {Γ' : TyEnv}
+    {falls' : Worlds} {xs : List «String»} (x : «String»)
+    (hin : ∃ t'', tyLookup Γ' x = some t'' ∧ t'' ≠ []) :
+    ∃ t' ∈ tyLookup (loopJoinEnv η Γ' falls' xs) x, t' ≠ [] := by
+  obtain ⟨t'', ht''⟩ := hin
+  rw [loopJoinEnv_eq, tyLookup_append]
+  cases hJ' : tyLookup (List.filterMap (joinBinding η Γ' falls') xs) x with
+  | none =>
+      exact ⟨t'', ht''⟩
+  | some tb' =>
+      refine ⟨tb', rfl, ?_⟩
+      have hmem : (x, tb') ∈ List.filterMap (joinBinding η Γ' falls') xs :=
+        tyLookup_some_mem _ x tb' hJ'
+      have hshape : tb' = eraseDups ((tyLookup Γ' x).getD []
+        ++ generalizeTy η ((List.flatMap (fun u =>
+            match tyLookup u.Γ x with
+            | some t => [t]
+            | none => []) falls').flatten)) :=
+        joinBinding_shape' η Γ' falls' xs x tb' hmem
+      have hcur : (tyLookup Γ' x).getD [] = t'' := by
+        rw [ht''.1]; rfl
+      rw [hcur] at hshape
+      obtain ⟨a, ha⟩ : ∃ a, a ∈ t'' := by
+        cases t'' with
+        | nil => exact absurd rfl ht''.2
+        | cons a as => exact ⟨a, List.mem_cons_self ..⟩
+      have hmem2 : a ∈ tb' := by
+        rw [hshape]
+        exact (mem_eraseDups a _).mpr (List.mem_append.mpr (Or.inl ha))
+      cases tb' with
+      | nil => exact absurd hmem2 (by simp)
+      | cons b bs => exact List.cons_ne_nil b bs
+
+/-- The refined join's x-binding is nonempty whenever the coarse
+    join's is: the cur-side routes through the input envLe's third
+    component; the gen-side needs TsPreserved (the coarse
+    collection nonempty implies the refined's — the body-level
+    same-paths obligation; NOT derivable from the refined-to-coarse
+    falls coverage, which is the wrong direction). -/
+theorem loopJoinEnv_nonempty {η : HeapCallableTy} {Γ' Γ : TyEnv}
+    {falls' falls : Worlds} {xs : List «String»}
+    (hle : envLe Γ' Γ)
+    (hts : TsPreserved falls' falls xs) :
+    ∀ (x : «String»), ∀ t ∈ tyLookup (loopJoinEnv η Γ falls xs) x,
+      t ≠ [] → ∃ t' ∈ tyLookup (loopJoinEnv η Γ' falls' xs) x, t' ≠ [] := by
+  intro x t ht hne
+  -- the coarse join's lookup: the pair or the fallback
+  rw [loopJoinEnv_eq, tyLookup_append] at ht
+  cases hJ : tyLookup (List.filterMap (joinBinding η Γ falls) xs) x with
+  | none =>
+      rw [hJ] at ht
+      -- the fallback: the input envLe's third component gives a
+      -- nonempty refined input binding
+      obtain ⟨t'', ht'', hne''⟩ := hle.2.2 x t ht hne
+      exact loopJoinEnv_nonempty_src (Γ' := Γ') x ⟨t'', ht'', hne''.1⟩
+  | some tb =>
+      rw [hJ] at ht
+      have htb : t = tb := by
+        simpa only [Option.orElse] using (Option.mem_some_iff.mp ht).symm
+      subst htb
+      -- the pair binding is nonempty: an atom, cur-side or gen-side
+      obtain ⟨a, ha⟩ : ∃ a, a ∈ t := by
+        cases t with
+        | nil => exact absurd rfl hne
+        | cons a as => exact ⟨a, List.mem_cons_self ..⟩
+      have hmem : (x, t) ∈ List.filterMap (joinBinding η Γ falls) xs :=
+        tyLookup_some_mem _ x t hJ
+      have hshape : t = eraseDups ((tyLookup Γ x).getD []
+        ++ generalizeTy η ((List.flatMap (fun u =>
+            match tyLookup u.Γ x with
+            | some tv => [tv]
+            | none => []) falls).flatten)) :=
+        joinBinding_shape' η Γ falls xs x t hmem
+      have hsplit : a ∈ (tyLookup Γ x).getD [] ∨
+          a ∈ generalizeTy η ((List.flatMap (fun u =>
+            match tyLookup u.Γ x with
+            | some tv => [tv]
+            | none => []) falls).flatten) := by
+        have h1 : a ∈ (tyLookup Γ x).getD []
+            ++ generalizeTy η ((List.flatMap (fun u =>
+              match tyLookup u.Γ x with
+              | some tv => [tv]
+              | none => []) falls).flatten) :=
+          (mem_eraseDups a _).mp (by rw [← hshape]; exact ha)
+        exact List.mem_append.mp h1
+      rcases hsplit with hcur | hgen
+      · -- the cur-side: the input lookup answers a binding with a
+        cases hlook : tyLookup Γ x with
+        | none => rw [hlook] at hcur; exact absurd hcur (by simp)
+        | some tv =>
+            have htv : (tyLookup Γ x).getD [] = tv := by rw [hlook]; rfl
+            rw [htv] at hcur
+            have htvne : tv ≠ [] := by
+              intro hc; rw [hc] at hcur; exact absurd hcur (by simp)
+            obtain ⟨t'', ht'', hne''⟩ := hle.2.2 x tv (mem_option_of_eq hlook) htvne
+            exact loopJoinEnv_nonempty_src (Γ' := Γ') x ⟨t'', ht'', hne''.1⟩
+      · -- the gen-side: TsPreserved — the coarse collection nonempty
+        -- implies the refined's; the refined pair's gen is nonempty
+        -- (x is written: the pair exists in the filterMap over xs)
+        have hxs : x ∈ xs := by
+          rcases List.mem_filterMap.mp hmem with ⟨y, hy, hfy⟩
+          have hyx : y = x := by
+            have := joinBinding_out_fst η Γ falls y (x, t) hfy
+            exact this.symm
+          rw [hyx] at hy
+          exact hy
+        -- the coarse collection is nonempty (its flatten has b)
+        have hbf : ∃ b, b ∈ (List.flatMap (fun u =>
+            match tyLookup u.Γ x with
+            | some tv => [tv]
+            | none => []) falls).flatten := by
+          have h2 : a ∈ List.map (generalizeAtom η)
+              ((List.flatMap (fun u =>
+                match tyLookup u.Γ x with
+                | some tv => [tv]
+                | none => []) falls).flatten) :=
+            (mem_eraseDups a _).mp hgen
+          rcases List.mem_map.mp h2 with ⟨b, hb, -⟩
+          exact ⟨b, hb⟩
+        have hcne : (List.flatMap (fun u =>
+            match tyLookup u.Γ x with
+            | some tv => [tv]
+            | none => []) falls) ≠ [] := by
+          intro hc
+          rw [hc] at hbf
+          cases hbf with
+          | intro b hb => exact absurd hb (by simp)
+        -- THE REMAINING BODY-LEVEL OBLIGATION (Jonas's gap, confirmed
+        -- twice): the gen-side needs the coarse fall's nonempty
+        -- x-binding covered by a REFINED fall's nonempty x-binding
+        -- (BindingsNonemptyPreserved). The specLe's falls coverage is
+        -- refined-to-coarse (wrong direction), and TsPreserved gives
+        -- only the collection-level direction — a collection entry
+        -- can itself be empty (flatten-empty, the ts = [[]] case).
+        sorry
