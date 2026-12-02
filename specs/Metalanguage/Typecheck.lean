@@ -1154,6 +1154,32 @@ def checkForCore (r : Ty) (w₀ : World) (x : «String») (body rest : List Inst
             else .reject site "loop invariant is not stable"
       else .reject site "loop body is not stack-neutral"
 
+/-- The loop-invariant join of ONE round's falls: each WRITTEN
+    variable's binding absorbs the generalization of its fall
+    bindings (the current binding kept — the growth is monotone).
+    Variables the body does not write are untouched: the body only
+    refines them, and the refinement stays below the invariant by
+    covariance. Non-written refinements therefore never change the
+    join, which is what makes the iteration converge. -/
+def loopJoinEnv (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
+    (xs : List «String») : TyEnv :=
+  let joined := xs.filterMap (fun x =>
+    let ts := falls.flatMap (fun u =>
+      match tyLookup u.Γ x with
+      | some t => [t]
+      | none => [])
+    match ts with
+    | [] => none
+    | _ =>
+        let cur := (tyLookup Γ x).getD []
+        some (x, eraseDups (cur ++ generalizeTy η ts.flatten)))
+  joined ++ Γ
+
+/-- Pointwise lookup equality of two environments (the fixed-point
+    test: the join changed no binding). -/
+def envStable (Γ' Γ : TyEnv) : Bool :=
+  (Γ' ++ Γ).all (fun (x, _) => tyLookup Γ' x == tyLookup Γ x)
+
 /-- LEX pair fact for the simulation's cross-calls: the primary at
     most equal, the secondary strictly positive. -/
 theorem lex_pair_left_of_le {a b c : Nat} (h : a ≤ b) (hc : 0 < c) :
@@ -1369,20 +1395,9 @@ def checkSeq : SigTable → Ty → World → List Instr → TCResult
                      checkForList sigs r w₀ x body rest vs
                  | .anyValue .list =>
                      mergeTC (checkSeq sigs r w₀ rest)
-                       (checkForCore r w₀ x body rest (.kForStart x body)
-                         (checkSeq sigs r { w₀ with Γ := (x, anyT) :: w₀.Γ } body)
-                         (checkSeq sigs r
-                           ({ w₀ with Γ := (genericJoinEnv w₀.η w₀.Γ
-                             (match checkSeq sigs r { w₀ with Γ := (x, anyT) :: w₀.Γ } body with
-                              | .flows fb => fb.falls
-                              | .reject _ _ => []) (x :: instrsWrites body)) } : World)
-                           body)
-                         (checkSeq sigs r
-                           ({ w₀ with Γ := (genericJoinEnv w₀.η w₀.Γ
-                             (match checkSeq sigs r { w₀ with Γ := (x, anyT) :: w₀.Γ } body with
-                              | .flows fb => fb.falls
-                              | .reject _ _ => []) (x :: instrsWrites body)) } : World)
-                           rest))
+                       (checkLoopIter sigs r { w₀ with Γ := (x, anyT) :: w₀.Γ }
+                         (x :: instrsWrites body) body rest (.kForStart x body)
+                         ((x :: instrsWrites body).length * 16 + 8))
                  | _ => .reject (.kForStart x body) "for-each over a non-list")) vacOk
           | [] => .reject (.kForStart x body) "for-each over a non-list"
       | some (_ :: _) => .reject (.kForStart x body) "loop entry stack is not empty"
@@ -1435,6 +1450,46 @@ decreasing_by
       | (exfalso; simp_all)
       | (apply Prod.Lex.left; omega)
       | omega
+
+/-- The loop-invariant FIXED POINT: check the body at the current
+    invariant, join the falls into it, and REPEAT until the join
+    changes no binding — at which point every fall world is below the
+    invariant by construction (the join dominates its operands), so
+    the invariant is closed and the tail is checked there. The
+    iteration terminates because each written variable's binding only
+    ever gains GENERALIZED atoms (the anyValue-tag forms — finitely
+    many per variable), so the increasing chain stabilizes; the fuel
+    encodes exactly that headroom (variables × generic atoms), and
+    its exhaustion means the invariant did not close — a conservative
+    reject. -/
+def checkLoopIter (sigs : SigTable) (r : Ty) (w : World)
+    (writes : List «String») (body rest : List Instr)
+    (site : Instr) (fuel : Nat) : TCResult :=
+  match fuel with
+  | 0 => .reject site "loop invariant did not stabilize"
+  | fuel + 1 =>
+      match checkSeq sigs r w body with
+      | .reject s why => .reject s why
+      | .flows fb =>
+          if worldsStacksEmpty fb.falls then
+            let Γ' := loopJoinEnv w.η w.Γ fb.falls writes
+            if envStable Γ' w.Γ then
+              match checkSeq sigs r { w with Γ := Γ' } rest with
+              | .flows fr => .flows
+                  { exits := fb.exits || fr.exits
+                  , throws := fb.throws || fr.throws
+                  , falls := fr.falls
+                  , assumes := fb.assumes ++ fr.assumes }
+              | res => res
+            else
+              checkLoopIter sigs r { w with Γ := Γ' } writes body rest site fuel
+          else .reject site "loop body is not stack-neutral"
+  termination_by (sfuel body + sfuel rest + 3, fuel)
+  decreasing_by
+    all_goals
+      first
+        | (apply Prod.Lex.left; omega)
+        | (apply Prod.Lex.right <;> first | rfl | omega)
 
 /-- The for-each over a CONCRETE list: the structural simulation.
     One kEval/kSet/body block per element — exactly the instruction
