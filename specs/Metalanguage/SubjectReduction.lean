@@ -13824,9 +13824,22 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     rw [checkSeq] at hv
     exact ih v hv
-  case case25 => sorry
-  case case26 => sorry
-  case case27 => sorry
+  case case25 =>
+    rename_i hguard ih
+    intro v hv
+    rw [checkSeq, if_pos hguard] at hv
+    exact ih v hv
+  case case26 =>
+    rename_i hnot hnone
+    intro v hv
+    rw [checkSeq, if_neg hnot, hnone] at hv
+    exact absurd hv (by simp [fallsOf])
+  case case27 =>
+    rename_i sigs r w b f x rest hnot S hsome ih
+    intro v hv
+    rw [checkSeq, if_neg hnot, hsome] at hv
+    exact markThrow_falls_eta sigs
+      (Expr.isBoolVal b (Expr.call f [Expr.nv x])) _ ih v hv
   case case28 => sorry
   case case29 => sorry
   case case30 => sorry
