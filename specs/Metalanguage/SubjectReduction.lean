@@ -13758,6 +13758,152 @@ theorem markDebt_resCongr {why : «String»} {a1 a2 : TCResult}
       | reject s' w' => exact absurd h (by simp [resCongr])
       | flows f2 => exact h
 
+/-- Congruence is preserved by binding updates. -/
+theorem worldCongr_bind (x : «String») (t : Ty) {w1 w2 : World}
+    (h : worldCongr w1 w2) :
+    worldCongr { w1 with Γ := (x, t) :: w1.Γ } { w2 with Γ := (x, t) :: w2.Γ } := by
+  obtain ⟨hη, hσ, hΓ⟩ := h
+  refine ⟨hη, hσ, ?_⟩
+  intro y
+  show tyLookup ((x, t) :: w1.Γ) y = tyLookup ((x, t) :: w2.Γ) y
+  simp only [tyLookup]
+  cases hxy : x == y with
+  | true => rfl
+  | false => exact hΓ y
+
+/-- flatMap congruence: pointwise-congruent images give congruent
+    concatenations. -/
+theorem fallsCongr_flatMap : ∀ {l : List VTy} {f1 f2 : VTy → Worlds},
+    (∀ a, fallsCongr (f1 a) (f2 a)) → fallsCongr (l.flatMap f1) (l.flatMap f2) := by
+  intro l
+  induction l with
+  | nil => intro f1 f2 _; exact True.intro
+  | cons a l ih =>
+      intro f1 f2 h
+      exact fallsCongr_append (h a) (ih h)
+
+/-- split1's congruence: the split sites read tyLookup only. -/
+theorem split1_congr {x : «String»} {T : Ty} {w1 w2 : World}
+    (h : worldCongr w1 w2) :
+    fallsCongr (split1 x T w1) (split1 x T w2) := by
+  obtain ⟨hη, hσ, hΓ⟩ := h
+  unfold split1
+  rw [hΓ x]
+  cases hL : tyLookup w2.Γ x with
+  | none => exact True.intro
+  | some S =>
+      dsimp only
+      have hb : worldCongr
+          { η := w1.η, Γ := (x, meetTy S T) :: w1.Γ,
+            σ := [.isValue (.boolean Bool.true)] :: w1.σ }
+          { η := w2.η, Γ := (x, meetTy S T) :: w2.Γ,
+            σ := [.isValue (.boolean Bool.true)] :: w2.σ } := by
+        refine ⟨hη, ?_, worldCongr_bind x _ ⟨hη, hσ, hΓ⟩ |>.2.2⟩
+        rw [show w1.σ = w2.σ from hσ]
+      have hf : worldCongr
+          { η := w1.η, Γ := (x, removeTy S T) :: w1.Γ,
+            σ := [.isValue (.boolean Bool.false)] :: w1.σ }
+          { η := w2.η, Γ := (x, removeTy S T) :: w2.Γ,
+            σ := [.isValue (.boolean Bool.false)] :: w2.σ } := by
+        refine ⟨hη, ?_, worldCongr_bind x _ ⟨hη, hσ, hΓ⟩ |>.2.2⟩
+        rw [show w1.σ = w2.σ from hσ]
+      cases hm : meetTy S T with
+      | nil =>
+          cases hr : removeTy S T with
+          | nil => exact True.intro
+          | cons a as =>
+              rw [hr] at hf
+              exact ⟨hf, True.intro⟩
+      | cons a as =>
+          rw [hm] at hb
+          cases hr : removeTy S T with
+          | nil => exact ⟨hb, True.intro⟩
+          | cons b bs =>
+              rw [hr] at hf
+              exact ⟨hb, ⟨hf, True.intro⟩⟩
+
+/-- splitP1At's congruence. -/
+theorem splitP1At_congr {x : «String»} {dec : VTy → Bool} {w1 w2 : World}
+    (h : worldCongr w1 w2) (a : VTy) :
+    fallsCongr (splitP1At x dec w1 a) (splitP1At x dec w2 a) := by
+  refine ⟨?_, True.intro⟩
+  refine ⟨h.1, ?_, worldCongr_bind x [a] h |>.2.2⟩
+  rw [show w1.σ = w2.σ from h.2.1]
+
+/-- splitP1's congruence. -/
+theorem splitP1_congr {x : «String»} {dec : VTy → Bool} {w1 w2 : World}
+    (h : worldCongr w1 w2) :
+    fallsCongr (splitP1 x dec w1) (splitP1 x dec w2) := by
+  obtain ⟨hη, hσ, hΓ⟩ := h
+  unfold splitP1
+  rw [hΓ x]
+  cases hL : tyLookup w2.Γ x with
+  | none => exact True.intro
+  | some S => exact fallsCongr_flatMap (fun a => splitP1At_congr ⟨hη, hσ, hΓ⟩ a)
+
+/-- splitP1Und's congruence (the any-desc atoms spawn both verdict
+    worlds with the SAME atom — congruent updates). -/
+theorem splitP1Und_congr {x : «String»} {b : Bool} {dec : VTy → Bool}
+    {w1 w2 : World} (h : worldCongr w1 w2) :
+    fallsCongr (splitP1Und x b dec w1) (splitP1Und x b dec w2) := by
+  obtain ⟨hη, hσ, hΓ⟩ := h
+  unfold splitP1Und
+  rw [hΓ x]
+  cases hL : tyLookup w2.Γ x with
+  | none => exact True.intro
+  | some S =>
+      refine fallsCongr_flatMap ?_
+      intro a
+      cases a with
+      | anyValue cc =>
+          cases cc with
+          | desc =>
+              refine ⟨?_, ⟨?_, True.intro⟩⟩
+              · refine ⟨hη, ?_, worldCongr_bind x _ ⟨hη, hσ, hΓ⟩ |>.2.2⟩
+                rw [show w1.σ = w2.σ from hσ]
+              · refine ⟨hη, ?_, worldCongr_bind x _ ⟨hη, hσ, hΓ⟩ |>.2.2⟩
+                rw [show w1.σ = w2.σ from hσ]
+          | undef | null | bool | num | str | list | obj _ =>
+              exact splitP1At_congr ⟨hη, hσ, hΓ⟩ _
+      | isValue _ | complN _ | complT | desc _ | notPresent =>
+          exact splitP1At_congr ⟨hη, hσ, hΓ⟩ _
+
+/-- forkTC's congruence: the fork fold over congruent world lists. -/
+theorem forkTC_congr {site : Instr} {ws1 ws2 : Worlds} {k1 k2 : World → TCResult}
+    (hws : fallsCongr ws1 ws2)
+    (hk : ∀ {u1 u2 : World}, worldCongr u1 u2 → resCongr (k1 u1) (k2 u2)) :
+    resCongr (forkTC site ws1 k1) (forkTC site ws2 k2) := by
+  unfold forkTC
+  cases ws1 with
+  | nil =>
+      cases ws2 with
+      | nil => exact True.intro
+      | cons u fs => exact absurd hws (by simp [fallsCongr])
+  | cons u fs =>
+      cases ws2 with
+      | nil => exact absurd hws (by simp [fallsCongr])
+      | cons u' fs' =>
+          have key : ∀ (l1 l2 : Worlds), fallsCongr l1 l2 →
+              ∀ (acc1 acc2 : TCResult), resCongr acc1 acc2 →
+              resCongr (l1.foldl (fun acc u => mergeTC acc (k1 u)) acc1)
+                (l2.foldl (fun acc u => mergeTC acc (k2 u)) acc2) := by
+            intro l1
+            induction l1 with
+            | nil =>
+                intro l2 hl acc1 acc2 hacc
+                cases l2 with
+                | nil => exact hacc
+                | cons u' fs' => exact absurd hl (by simp [fallsCongr])
+            | cons u l ih =>
+                intro l2 hl acc1 acc2 hacc
+                cases l2 with
+                | nil => exact absurd hl (by simp [fallsCongr])
+                | cons u' l' =>
+                    obtain ⟨hu', hrest⟩ := hl
+                    exact ih l' hrest (mergeTC acc1 (k1 u)) (mergeTC acc2 (k2 u'))
+                      (mergeTC_resCongr hacc (hk hu'))
+          exact key (u :: fs) (u' :: fs') hws noFlows noFlows True.intro
+
 theorem markThrow_falls_eta {X : HeapCallableTy} (sigs : SigTable) (ex : Expr)
     (res : TCResult) (h : ∀ v ∈ fallsOf res, v.η = X) :
     ∀ v ∈ fallsOf (markThrow sigs ex res), v.η = X := by
