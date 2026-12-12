@@ -1435,8 +1435,7 @@ theorem loopJoinEnv_envLe {η : HeapCallableTy} {Γ' Γ : TyEnv}
     {falls' falls : Worlds} {xs : List «String»}
     (hle : envLe Γ' Γ)
     (hcovΓ : envCov η Γ' Γ)
-    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ)
-    (hts : TsPreserved falls' falls xs) :
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ) :
     (∀ (x : «String»),
         (tyLookup (loopJoinEnv η Γ' falls' xs) x).isSome
           = (tyLookup (loopJoinEnv η Γ falls xs) x).isSome)
@@ -1564,8 +1563,7 @@ theorem loopJoinEnv_nonempty_src {η : HeapCallableTy} {Γ' : TyEnv}
     that binding contains notPresent — nonempty by construction. -/
 theorem loopJoinEnv_nonempty {η : HeapCallableTy} {Γ' Γ : TyEnv}
     {falls' falls : Worlds} {xs : List «String»}
-    (hle : envLe Γ' Γ)
-    (hts : TsPreserved falls' falls xs) :
+    (hle : envLe Γ' Γ) :
     ∀ (x : «String»), ∀ t ∈ tyLookup (loopJoinEnv η Γ falls xs) x,
       t ≠ [] → ∃ t' ∈ tyLookup (loopJoinEnv η Γ' falls' xs) x, t' ≠ [] := by
   intro x t ht hne
@@ -1640,13 +1638,12 @@ theorem loopJoinEnv_envLe_full {η : HeapCallableTy} {Γ' Γ : TyEnv}
     {falls' falls : Worlds} {xs : List «String»}
     (hle : envLe Γ' Γ)
     (hcovΓ : envCov η Γ' Γ)
-    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ)
-    (hts : TsPreserved falls' falls xs) :
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ) :
     envLe (loopJoinEnv η Γ' falls' xs) (loopJoinEnv η Γ falls xs) := by
-  have hc12 := loopJoinEnv_envLe hle hcovΓ hcov hts
+  have hc12 := loopJoinEnv_envLe (xs := xs) hle hcovΓ hcov
   refine ⟨hc12.1, hc12.2, ?_⟩
   intro x t ht hne
-  obtain ⟨t', ht', hne'⟩ := loopJoinEnv_nonempty hle hts x t ht hne
+  obtain ⟨t', ht', hne'⟩ := loopJoinEnv_nonempty hle x t ht hne
   obtain ⟨t2, ht2, hty⟩ := hc12.2 x t' ht'
   have hopt : tyLookup (loopJoinEnv η Γ falls xs) x = some t := mem_option_eq ht
   have hopt2 : tyLookup (loopJoinEnv η Γ falls xs) x = some t2 := mem_option_eq ht2
@@ -1662,13 +1659,12 @@ theorem loopJoin_worldLe {η : HeapCallableTy} {w' w : World}
     {falls' falls : Worlds} {xs : List «String»}
     (hw : worldLe w' w)
     (hη : w'.η = η)
-    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ)
-    (hts : TsPreserved falls' falls xs) :
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ) :
     worldLe { w' with Γ := loopJoinEnv η w'.Γ falls' xs }
             { w with Γ := loopJoinEnv η w.Γ falls xs } := by
   obtain ⟨hηw, hΓ, hσ, hcovΓ, hcovσ⟩ := hw
   refine ⟨hηw, ?_, hσ, ?_, hcovσ⟩
-  · exact loopJoinEnv_envLe_full (Γ' := w'.Γ) (Γ := w.Γ) hΓ (hη ▸ hcovΓ) hcov hts
+  · exact loopJoinEnv_envLe_full (Γ' := w'.Γ) (Γ := w.Γ) hΓ (hη ▸ hcovΓ) hcov
   · show envCov w'.η (loopJoinEnv η w'.Γ falls' xs)
         (loopJoinEnv η w.Γ falls xs)
     rw [hη]
