@@ -11093,6 +11093,70 @@ def FuelSufficient (sigs : SigTable) (r : Ty) (x : «String»)
       ≠ TCResult.reject (Instr.kForStart x body)
         "loop invariant did not stabilize"
 
+/-- The merge's reject-decomposition. -/
+theorem mergeTC_reject_elim {init res : TCResult} {s : Instr} {why : String}
+    (h : mergeTC init res = TCResult.reject s why) :
+    init = TCResult.reject s why ∨ res = TCResult.reject s why := by
+  cases init with
+  | reject s1 w1 =>
+      left
+      simpa [mergeTC] using h
+  | flows f =>
+      cases res with
+      | reject s2 w2 =>
+          right
+          simpa [mergeTC] using h
+      | flows f2 =>
+          exact absurd h (by simp [mergeTC])
+
+/-- The fold with a rejecting seed keeps it verbatim. -/
+theorem foldl_mergeTC_reject_keep {α : Type} {J : α → TCResult} :
+    ∀ (ws : List α) (s : Instr) (w : String),
+      ws.foldl (fun acc a => mergeTC acc (J a)) (TCResult.reject s w)
+        = TCResult.reject s w := by
+  intro ws
+  induction ws with
+  | nil => intro s w; rfl
+  | cons a ws ih =>
+      intro s w
+      rw [List.foldl_cons]
+      have habs : mergeTC (TCResult.reject s w) (J a)
+          = TCResult.reject s w := by
+        cases J a <;> rfl
+      rw [habs]
+      exact ih s w
+
+/-- The fold's reject-decomposition: a foldl of merges that
+    rejects carries the site/message of SOME component's own
+    reject (the merge propagates the first reject verbatim). -/
+theorem foldl_mergeTC_reject_elim {α : Type} {J : α → TCResult} :
+    ∀ (ws : List α) (init : TCResult) (s : Instr) (why : String),
+      ws.foldl (fun acc a => mergeTC acc (J a)) init
+        = TCResult.reject s why →
+      (∃ s' why', init = TCResult.reject s' why') ∨
+      (∃ a, a ∈ ws ∧ J a = TCResult.reject s why) := by
+  intro ws
+  induction ws with
+  | nil =>
+      intro init s why h
+      exact Or.inl (by cases init with
+        | reject s' w' => exact ⟨s', w', rfl⟩
+        | flows f => exact absurd h (by simp))
+  | cons a ws ih =>
+      intro init s why h
+      rw [List.foldl_cons] at h
+      obtain hinit | hwit := ih (mergeTC init (J a)) s why h
+      · obtain ⟨s', w', hinit⟩ := hinit
+        obtain hinit2 | hJa := mergeTC_reject_elim hinit
+        · exact Or.inl ⟨s', w', hinit2⟩
+        · rw [hinit] at h
+          rw [foldl_mergeTC_reject_keep ws s' w'] at h
+          injection h with h1 h2
+          exact Or.inr ⟨a, List.mem_cons_self ..,
+            h2 ▸ h1 ▸ hJa⟩
+      · obtain ⟨a', ha', hJ'⟩ := hwit
+        exact Or.inr ⟨a', List.mem_cons_of_mem _ ha', hJ'⟩
+
 /-! ## The reject-site provenance (the message-distinctness
 layer's foundation).
 
