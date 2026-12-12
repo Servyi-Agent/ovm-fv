@@ -1914,34 +1914,15 @@ theorem loopJoinEnv_nonempty {η : HeapCallableTy} {Γ' Γ : TyEnv}
         sorry
 
 
-/- ## The relaxed envLe: unbound IS a type (the bottom).
-
-    Dropping the isSome equality — `none` acts as the empty type:
-    vacuously below every binding. This is the relation that holds
-    at EVERY round of the checkLoopIter iteration (verified), and
-    the join's monotonicity under it is loopJoinEnv_envLe_le above. -/
-
-/-- The relaxed envLe: the one-directional refinement with unbound
-    as the bottom type. -/
-def envLeR (Γ' Γ : TyEnv) : Prop :=
-  ∀ (x : «String»), ∀ t' ∈ tyLookup Γ' x,
-    ∃ t ∈ tyLookup Γ x, tyLe t' t
-
-theorem envLe_envLeR {Γ' Γ : TyEnv} (hle : envLe Γ' Γ) : envLeR Γ' Γ :=
-  fun x t' ht' => hle.2.1 x t' ht'
-
 /-- The join is monotone under the relaxed relation (the per-round
     step of the user's induction): a refined binding below a coarse
     binding, plus the falls' coverage, gives the refined JOIN below
     the coarse JOIN — unbound staying unbound is vacuously fine. -/
 theorem loopJoinEnv_envLeR {η : HeapCallableTy} {Γ' Γ : TyEnv}
     {falls' falls : Worlds} {xs : List «String»}
-    (hle : envLeR Γ' Γ)
     (hcovΓ : envCov η Γ' Γ)
     (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ) :
-    envLeR (loopJoinEnv η Γ' falls' xs) (loopJoinEnv η Γ falls xs) := by
-  intro x t' ht'
-  -- route through the already-proven loopJoinEnv_envLe_le
-  have h := loopJoinEnv_envLe_le (Γ' := Γ') (Γ := Γ)
-    (falls' := falls') (falls := falls) (xs := xs) hcovΓ hcov x t' ht'
-  exact h
+    envLeR (loopJoinEnv η Γ' falls' xs) (loopJoinEnv η Γ falls xs) :=
+  fun x t' ht' =>
+    loopJoinEnv_envLe_le (Γ' := Γ') (Γ := Γ)
+      (falls' := falls') (falls := falls) (xs := xs) hcovΓ hcov x t' ht'

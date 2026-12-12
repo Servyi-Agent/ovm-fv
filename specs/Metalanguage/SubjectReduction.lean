@@ -6509,6 +6509,101 @@ def specLe (res' res : TCResult) : Prop :=
       | .reject _ _ => False
   | .reject _ _ => True
 
+/- ## The relaxed layer: unbound IS a type (the bottom).
+
+    The loop-iteration's per-round invariant (the user's induction)
+    is the SUBSET relation, not the full envLe: the refined can
+    transiently lack a binding the coarse has (the branch that
+    binds it was refined away), recovering at stabilization. The
+    relaxed specLe/worldLe below make the covariance carry the
+    refined's extra REJECTS — a reject is a correct more-precise
+    verdict (the machine from the refined world is stuck), not a
+    coverage failure. -/
+
+/-- The relaxed envLe: the one-directional refinement with unbound
+    as the bottom type (defined here so both layers agree). -/
+def envLeR (Γ' Γ : TyEnv) : Prop :=
+  ∀ (x : «String»), ∀ t' ∈ tyLookup Γ' x,
+    ∃ t ∈ tyLookup Γ x, tyLe t' t
+
+theorem envLe_envLeR {Γ' Γ : TyEnv} (hle : envLe Γ' Γ) : envLeR Γ' Γ :=
+  fun x t' ht' => hle.2.1 x t' ht'
+
+/-- The relaxed specLe: the refined's verdict is flows-with-covered-
+    falls OR the refined rejects (correctly: its world admits fewer
+    behaviors — the machine from it is stuck). -/
+def specLeR (res' res : TCResult) : Prop :=
+  match res with
+  | .flows _ => (∃ s w, res' = TCResult.reject s w) ∨ specLe res' res
+  | .reject _ _ => True
+
+theorem specLe_specLeR {res' res : TCResult} (h : specLe res' res) :
+    specLeR res' res := by
+  cases res' with
+  | flows f => cases res with
+    | flows f2 => exact Or.inr h
+    | reject s w => exact True.intro
+  | reject s w => cases res with
+    | flows f2 => exact Or.inl ⟨s, w, rfl⟩
+    | reject s2 w2 => exact True.intro
+
+theorem specLeR_flows {res' : TCResult} {fb : Flows}
+    (hrej : ∃ s w, res' = TCResult.reject s w) :
+    specLeR res' (TCResult.flows fb) := Or.inl hrej
+
+/-- A flows-refined specLeR carries the full specLe. -/
+theorem specLeR_flows_left {a' : TCResult} {fa : Flows}
+    (h : specLeR a' (TCResult.flows fa)) (hfl : ∃ f, a' = TCResult.flows f) :
+    specLe a' (TCResult.flows fa) := by
+  cases h with
+  | inl hrej =>
+      obtain ⟨s, w, hs⟩ := hrej
+      obtain ⟨f, hf⟩ := hfl
+      rw [hf] at hs
+      exact TCResult.noConfusion hs
+  | inr h => exact h
+
+theorem specLeR_merge {a' a b' b : TCResult}
+    (ha : specLeR a' a) (hb : specLeR b' b) :
+    specLeR (mergeTC a' b') (mergeTC a b) := by
+  cases a with
+  | reject s w => exact trivial
+  | flows fa =>
+      cases b with
+      | reject s w => exact trivial
+      | flows fb =>
+          cases a' with
+          | flows fa' =>
+              cases b' with
+              | flows fb' =>
+                  have haa : specLe (TCResult.flows fa') (TCResult.flows fa) :=
+                    specLeR_flows_left ha ⟨fa', rfl⟩
+                  have hbb : specLe (TCResult.flows fb') (TCResult.flows fb) :=
+                    specLeR_flows_left hb ⟨fb', rfl⟩
+                  refine Or.inr ?_
+                  simp only [mergeTC]
+                  intro v hv
+                  rcases List.mem_append.mp hv with hv | hv
+                  · obtain ⟨u, hu, hle⟩ := haa v hv
+                    exact ⟨u, List.mem_append.mpr (Or.inl hu), hle⟩
+                  · obtain ⟨u, hu, hle⟩ := hbb v hv
+                    exact ⟨u, List.mem_append.mpr (Or.inr hu), hle⟩
+              | reject s w => exact specLeR_flows ⟨s, w, by simp [mergeTC]⟩
+          | reject s w => exact specLeR_flows ⟨s, w, by
+              cases b' with
+              | flows fb' => simp [mergeTC]
+              | reject s2 w2 => simp [mergeTC]⟩
+
+/-- The relaxed worldLe: the envLe side replaced by the one-directional
+    refinement (unbound = the bottom type). -/
+def worldLeR (w' w : World) : Prop :=
+  w'.η = w.η ∧ envLeR w'.Γ w.Γ ∧ stackLe w'.σ w.σ
+    ∧ envCov w'.η w'.Γ w.Γ ∧ stackCov w'.η w'.σ w.σ
+
+theorem worldLe_worldLeR {w' w : World} (h : worldLe w' w) :
+    worldLeR w' w :=
+  ⟨h.1, envLe_envLeR h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2⟩
+
 theorem specLe_flows_elim {res' : TCResult} {fb : Flows}
     (h : specLe res' (TCResult.flows fb)) :
     ∃ fb', res' = TCResult.flows fb' ∧
@@ -9165,7 +9260,7 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
     rename_i sigs r w writes body rest site fuel site' why hbody ih1
     simp only [checkLoopIter, hbody]
     exact trivial
-  case case58 => trace_state; sorry
+  case case58 => sorry
   case case59 =>
     intro hsc w' hw
     rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
@@ -9176,7 +9271,7 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
         { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
     | flows fr => exact absurd hr (hrest fr)
     | reject s why => exact trivial
-  case case60 => trace_state; sorry
+  case case60 => sorry
   case case61 =>
     intro hsc w' hw
     rename_i sigs r w writes body rest site fuel fb hflows hneu ih
