@@ -129,7 +129,6 @@ import Metalanguage.LoopFuel
 #print axioms flatten_cov
 #print axioms joinBinding_shape'
 #print axioms joinBinding_out_fst
-#print axioms joinBinding_some_ne
 #print axioms loopJoinEnv_envCov
 #print axioms tyCov_tyle
 #print axioms tyLe_append
@@ -160,4 +159,8 @@ import Metalanguage.LoopFuel
 #print axioms specLeR_reject_left
 #print axioms specLeR_falls_cov
 #print axioms checkLoopIter_specLeR
+-- the eta layer (the BodyEtaPreserved discharge)
+#print axioms checkSeq_falls_eta
+#print axioms markDebt_falls_eta
+#print axioms checkSeq_body_eta_preserved
 #print axioms SR_kCall

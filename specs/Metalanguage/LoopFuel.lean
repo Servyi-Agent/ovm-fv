@@ -1777,6 +1777,15 @@ def BodyEtaPreserved (sigs : SigTable) (r : Ty) (body : List Instr) : Prop :=
     checkSeq sigs r w body = .flows fb →
     ∀ v ∈ fb.falls, v.η = w.η
 
+/-- The eta layer is complete (checkSeq_falls_eta, 64 cases): every
+    instruction sequence preserves the falls' eta. This discharges the
+    named hypothesis of checkLoopIter_specLeR, making the fuel theorem
+    unconditional. -/
+theorem checkSeq_body_eta_preserved (sigs : SigTable) (r : Ty) (seq : List Instr) :
+    BodyEtaPreserved sigs r seq := by
+  intro w fb hfb v hv
+  exact checkSeq_falls_eta sigs r w seq v (by rw [hfb]; exact hv)
+
 /-- The compositional statement, upgraded with the two mixed-case
     dominations as named hypotheses: under hbody/hrest (the
     body-level same-paths) and hm1/hm2 (the fuel-sufficiency
