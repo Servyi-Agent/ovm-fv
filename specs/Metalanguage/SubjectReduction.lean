@@ -13937,7 +13937,35 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     rw [checkSeq, hpop, hnil] at hv
     exact absurd hv (by simp [fallsOf])
-  case case45 => sorry
+  case case45 =>
+    rename_i sigs r w c body rest hpop ts σ' hσ _ _ _ _ ihr0 ihrjoin
+    intro v hv
+    rw [checkSeq, hpop, hσ] at hv
+    dsimp only at hv
+    refine checkRepeatTestAux_falls_eta (X := w.η) sigs r
+      { w with σ := σ' } c body rest ts
+      (checkSeq sigs r { w with σ := σ' } body)
+      (checkSeq sigs r
+        ({ { w with σ := σ' } with Γ := (genericJoinEnv w.η w.Γ
+          (match checkSeq sigs r { w with σ := σ' } body with
+           | .flows fb => fb.falls
+           | .reject _ _ => []) (instrsWrites body)) } : World)
+        body)
+      (fun _ => checkSeq sigs r { w with σ := σ' } rest)
+      (fun _ => checkSeq sigs r
+        ({ { w with σ := σ' } with Γ := (genericJoinEnv w.η w.Γ
+          (match checkSeq sigs r { w with σ := σ' } body with
+           | .flows fb => fb.falls
+           | .reject _ _ => []) (instrsWrites body)) } : World)
+        rest) ?_ ?_ ?_ v hv
+    · intro v hv2
+      exact checkRepeatWhileCore_falls_eta (X := w.η) sigs r
+        { w with σ := σ' } c body rest none _ _ _ _ ihrjoin v hv2
+    · intro t v hv2
+      exact checkRepeatWhileCore_falls_eta (X := w.η) sigs r
+        { w with σ := σ' } c body rest (some (normalizeTy w.η t)) _ _ _ _ ihrjoin v hv2
+    · intro v hv2
+      exact ihr0 v hv2
   case case46 =>
     rename_i sigs r w c body rest hpop
     intro v hv
