@@ -10136,7 +10136,17 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     simp only [checkLoopIter, hbody, fallsOf] at hv
     exact absurd hv (by simp)
-  case case58 => sorry
+  case case58 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
+      fr hrest ih2 ih1
+    intro v hv
+    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
+      hstable
+    have hr : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest
+        = TCResult.flows fr := hrest
+    simp only [checkLoopIter, hbody, hstacks, hst, hr, ite_true, fallsOf] at hv
+    exact ih1 v (by rw [hrest]; exact hv)
   case case59 =>
     rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable hrest ih2 ih1
     intro v hv
@@ -10146,7 +10156,13 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
         { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
     | flows fr => exact absurd hr (hrest fr)
     | reject s why => exact absurd hv (by simp [fallsOf, hr])
-  case case60 => sorry
+  case case60 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot ih2 ih1
+    intro v hv
+    have hnot' : ¬(envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
+        = true) := hnot
+    simp only [checkLoopIter, hbody, hstacks, if_neg hnot', fallsOf] at hv
+    exact ih1 v hv
   case case61 =>
     rename_i sigs r w writes body rest site fuel fb hbody hneu ih
     intro v hv
