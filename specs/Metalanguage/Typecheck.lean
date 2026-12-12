@@ -679,7 +679,7 @@ def ifuel : Instr → Nat
   | .kEval e => efuel e + 1
   | .kIte t e => sfuel t + sfuel e + 2
   | .kRepeatWhile _ b | .kRepeatTest _ b => sfuel b + 2
-  | .kForStart _ b => sfuel b + 2
+  | .kForStart _ b => sfuel b + 4
   -- the simulation of a concrete elems list costs one kEval/kSet/body
   -- block per element; the fuel scales accordingly (structural on the
   -- elems, dominated by the body's fuel)
@@ -1154,6 +1154,15 @@ def checkForCore (r : Ty) (w₀ : World) (x : «String») (body rest : List Inst
             else .reject site "loop invariant is not stable"
       else .reject site "loop body is not stack-neutral"
 
+/-- LEX pair fact for the simulation's cross-calls: the primary at
+    most equal, the secondary strictly positive. -/
+theorem lex_pair_left_of_le {a b c : Nat} (h : a ≤ b) (hc : 0 < c) :
+    Prod.Lex (fun a₁ a₂ => a₁ < a₂) (fun a₁ a₂ => a₁ < a₂) (a, 0) (b, c) := by
+  rcases Nat.lt_or_eq_of_le h with h' | heq
+  · exact Prod.Lex.left _ _ h'
+  · subst heq
+    exact Prod.Lex.right _ hc
+
 mutual
 def checkSeq : SigTable → Ty → World → List Instr → TCResult
   | _, _, w, [] => .flows { exits := Bool.false, throws := Bool.false, falls := [w], assumes := [] }
@@ -1351,33 +1360,11 @@ def checkSeq : SigTable → Ty → World → List Instr → TCResult
                 (match a with
                  | .isValue (.listV []) => checkSeq sigs r w₀ rest
                  | .isValue (.listV (v :: vs')) =>
-                     -- the concrete atom's list lives in the WORLD, not the
-                     -- instruction, so no instruction fuel can dominate the
-                     -- structural simulation (Lean rejects that cross-call);
-                     -- the first pass is checked CONCRETELY (the loop
-                     -- variable at the element's exact type), the join
-                     -- covers every later pass
-                     match typeOfE sigs w₀.Γ (.const v) with
-                     | none => .reject (.kForStart x body)
-                         "for-each element is not a bare value"
-                     | some t₁ =>
-                         mergeTC (checkSeq sigs r w₀ rest)
-                           (checkForCore r w₀ x body rest (.kForStart x body)
-                             (checkSeq sigs r { w₀ with Γ := (x, t₁) :: w₀.Γ } body)
-                             (checkSeq sigs r
-                               ({ w₀ with Γ := (genericJoinEnv w₀.η w₀.Γ
-                                 (match checkSeq sigs r
-                                   { w₀ with Γ := (x, t₁) :: w₀.Γ } body with
-                                  | .flows fb => fb.falls
-                                  | .reject _ _ => []) (x :: instrsWrites body)) } : World)
-                               body)
-                             (checkSeq sigs r
-                               ({ w₀ with Γ := (genericJoinEnv w₀.η w₀.Γ
-                                 (match checkSeq sigs r
-                                   { w₀ with Γ := (x, t₁) :: w₀.Γ } body with
-                                  | .flows fb => fb.falls
-                                  | .reject _ _ => []) (x :: instrsWrites body)) } : World)
-                               rest))
+                     -- the concrete atom: the STRUCTURAL SIMULATION. The
+                     -- world is an argument of checkSeq, so the popped
+                     -- slot's exact list is available here; the measure
+                     -- pair (sfuel, secondary) admits the cross-call
+                     checkForList sigs r w₀ x body rest (v :: vs')
                  | .anyValue .list =>
                      mergeTC (checkSeq sigs r w₀ rest)
                        (checkForCore r w₀ x body rest (.kForStart x body)
@@ -1432,18 +1419,19 @@ def checkSeq : SigTable → Ty → World → List Instr → TCResult
           .reject i ("world stack mismatch: " ++ toString (repr w))
       | some ws' =>
           forkTC i ws' (fun u => checkSeq sigs r u rest)
-termination_by _ _ _ is => sfuel is
+termination_by _ _ _ is => (sfuel is, 0)
 decreasing_by
   all_goals
     first
-      | exact sfuel_ite_append_true t e rest
-      | exact sfuel_ite_append_false t e rest
-      | exact sfuel_cons_gt _ _
-      | (simp only [sfuel_cons, ifuel, efuel]; omega)
-      | (simp only [sfuel_cons, ifuel]; omega)
-      | (simp only [sfuel_cons, ifuel, List.length_cons, Nat.mul_succ,
-          Nat.add_assoc]; omega)
+      | exact Prod.Lex.left _ _ (sfuel_ite_append_true t e rest)
+      | exact Prod.Lex.left _ _ (sfuel_ite_append_false t e rest)
+      | exact Prod.Lex.left _ _ (sfuel_cons_gt _ _)
+      | (apply Prod.Lex.left; simp only [sfuel_cons, ifuel, efuel]; omega)
+      | (apply Prod.Lex.left; simp only [sfuel_cons, ifuel]; omega)
+      | (apply Prod.Lex.left; simp only [sfuel_cons, ifuel, List.length_cons,
+          Nat.mul_succ, Nat.add_assoc]; omega)
       | (exfalso; simp_all)
+      | (apply Prod.Lex.left; omega)
       | omega
 
 /-- The for-each over a CONCRETE list: the structural simulation.
@@ -1460,14 +1448,14 @@ def checkForList (sigs : SigTable) (r : Ty) (w : World) (x : «String»)
       | .flows fb =>
           fb.falls.foldl (fun acc u =>
             mergeTC acc (checkForList sigs r u x body rest vs')) noFlows
-  termination_by elems => (sfuel body + 3) * (elems.length + 1) + sfuel rest + 1
+  termination_by elems => (sfuel body + sfuel rest + 3, elems.length + 1)
   decreasing_by
     all_goals
       first
-        | (simp only [sfuel_cons, ifuel, efuel, List.length_cons, Nat.mul_succ,
-            Nat.add_assoc]; omega)
-        | (simp only [List.length_nil, Nat.mul_one, Nat.zero_add, Nat.add_assoc]; omega)
-        | (simp only [List.length_cons, Nat.mul_succ, Nat.add_assoc]; omega)
+        | (apply Prod.Lex.left; omega)
+        | (apply Prod.Lex.right <;> first | rfl | (simp only [List.length_cons]; omega))
+        | exact lex_pair_left_of_le
+            (by simp only [sfuel_cons, ifuel, efuel]; omega) (by omega)
 end
 
 def forAtomTC (sigs : SigTable) (r : Ty) (w : World) (x : «String»)
