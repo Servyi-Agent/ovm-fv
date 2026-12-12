@@ -14015,7 +14015,15 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     simp only [checkLoopIter, hbody, fallsOf] at hv
     exact absurd hv (by simp)
-  case case58 => sorry
+  case case58 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable fr hrest ih2 ih1
+    intro v hv
+    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true := hstable
+    simp only [checkLoopIter, hbody, hstacks, hst] at hv
+    rw [hrest] at hv
+    refine ih1 v ?_
+    rw [hrest]
+    exact hv
   case case59 => sorry
   case case60 => sorry
   case case61 => sorry
