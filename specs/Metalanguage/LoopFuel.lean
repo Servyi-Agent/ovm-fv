@@ -1925,4 +1925,151 @@ theorem loopJoinEnv_envLeR {η : HeapCallableTy} {Γ' Γ : TyEnv}
     envLeR (loopJoinEnv η Γ' falls' xs) (loopJoinEnv η Γ falls xs) :=
   fun x t' ht' =>
     loopJoinEnv_envLe_le (Γ' := Γ') (Γ := Γ)
-      (falls' := falls') (falls := falls) (xs := xs) hcovΓ hcov x t' ht'
+      (falls' := falls') (falls := falls) (xs := xs) hcovΓ hcov x t' ht' 
+
+
+/- ## The iteration's relaxed covariance (the compositional form).
+
+    Under the body's and the tail's relaxed covariance (the two
+    body-level obligations, precisely named), the fixed-point
+    iteration is relaxed-covariant at every fuel. The same-phase
+    sub-cases (both exit / both recurse) are proven; the MIXED
+    sub-cases (one side exits while the other recurses) need the
+    recursion's domination by the eventual exit — the fuel
+    sufficiency, i.e. the transfer/sourcing obligations. -/
+
+/-- The join's full relaxed worldLe: the per-round step as a world
+    relation (needs the falls' coverage at the worldLe level). -/
+theorem loopJoin_worldLeR {η : HeapCallableTy} {w' w : World}
+    {falls' falls : Worlds} {xs : List «String»}
+    (hw : worldLeR w' w)
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, worldLe v' u) :
+    worldLeR { w' with Γ := loopJoinEnv η w'.Γ falls' xs }
+            { w with Γ := loopJoinEnv η w.Γ falls xs } := by
+  obtain ⟨hη, hΓ, hσ, hcovΓ, hcovσ⟩ := hw
+  refine ⟨hη, ?_, hσ, ?_, hcovσ⟩
+  · exact loopJoinEnv_envLeR (η := η) (xs := xs) hcovΓ
+      (fun v' hv' => by
+        obtain ⟨u, hu, hle⟩ := hcov v' hv'
+        exact ⟨u, hu, hle.2.2.1⟩)
+  · exact loopJoinEnv_envCov (Γ' := w'.Γ) (Γ := w) hcovΓ
+      (fun v' hv' => by
+        obtain ⟨u, hu, hle⟩ := hcov v' hv'
+        exact ⟨u, hu, hle.2.2.2.1⟩)
+
+/-- The fixed-point iteration's relaxed covariance: the compositional
+    statement. hbody/hrest are the body-level obligations (the
+    relaxed covariance of the body and the tail at worldLeR-related
+    worlds — the same-paths shape). The same-phase sub-cases are
+    proven (both exit via the tail's coverage at the join worlds;
+    both recurse via the IH at the join's worldLeR). The MIXED
+    sub-cases (one exits, the other recurses) are the fuel
+    sufficiency's obligation — marked sorry with precise scope. -/
+theorem checkLoopIter_specLeR {sigs : SigTable} {r : Ty}
+    {writes : List «String»} {body rest : List Instr} {site : Instr}
+    (hbody : ∀ w' w : World, worldLeR w' w →
+      specLeR (checkSeq sigs r w' body) (checkSeq sigs r w body))
+    (hrest : ∀ w' w : World, worldLeR w' w →
+      specLeR (checkSeq sigs r w' rest) (checkSeq sigs r w rest)) :
+    ∀ (fuel : Nat) (w' w : World), worldLeR w' w →
+      specLeR (checkLoopIter sigs r w' writes body rest site fuel)
+              (checkLoopIter sigs r w writes body rest site fuel) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+      intro w' w hw
+      simp only [checkLoopIter]
+      exact True.intro
+  | succ fuel ih =>
+      intro w' w hw
+      -- the coarse's body check
+      cases hbc : checkSeq sigs r w body with
+      | reject s why =>
+          -- the coarse rejects: specLeR _ (reject) is True
+          simp only [checkLoopIter, hbc]
+          exact True.intro
+      | flows fb =>
+          -- the refined's body check (specLeR: flows-with-coverage or reject)
+          cases hstacksc : worldsStacksEmpty fb.falls with
+          | false =>
+              -- the coarse rejects (not stack-neutral): True
+              simp only [checkLoopIter, hbc, hstacksc]
+              exact True.intro
+          | true =>
+              -- the refined's body
+              cases hbr : checkSeq sigs r w' body with
+              | reject s' why' =>
+                  -- the refined's body rejects → the iteration rejects →
+                  -- the reject escape
+                  refine specLeR_flows ⟨s', why', ?_⟩
+                  simp only [checkLoopIter, hbc, hstacksc, hbr]
+              | flows fb' =>
+                  -- the refined's stacks (coverage forces them nonempty)
+                  cases hstacksr : worldsStacksEmpty fb'.falls with
+                  | false =>
+                      refine specLeR ⟨site, "loop body is not stack-neutral", ?_⟩
+                      simp only [checkLoopIter, hbc, hstacksc, hbr, hstacksr]
+                  | true =>
+                      -- both stacks empty: the joins
+                      -- the falls' coverage from the body's specLeR
+                      have hbcov : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls, worldLe v' u := by
+                        obtain ⟨fb2, hfl, hcov⟩ := specLe_flows_elim
+                          (specLeR_flows_left (hbody w' w ⟨hη, hΓ, hσ, hcovΓ, hcovσ⟩)
+                            ⟨fb', hbr⟩)
+                        intro v' hv'
+                        rw [← hfl] at hcov
+                        exact hcov v' hv'
+                      have hwj : worldLeR
+                          { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes }
+                          { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } :=
+                        loopJoin_worldLeR (η := w.η) (xs := writes)
+                          ⟨hη, hΓ, hσ, hcovΓ, hcovσ⟩ hbcov
+                      -- the coarse's stability
+                      cases hstc : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ with
+                      | false =>
+                          -- the coarse recurses at fuel from the join
+                          cases hstr : envStable (loopJoinEnv w'.η w'.Γ fb'.falls writes) w'.Γ with
+                          | false =>
+                              -- both recurse: the IH at the join's worldLeR
+                              simp only [checkLoopIter, hbc, hstacksc, hbr, hstacksr,
+                                hstc, hstr]
+                              exact ih _ _ hwj
+                          | true =>
+                              -- MIXED (the refined exits, the coarse recurses):
+                              -- the fuel sufficiency's obligation
+                              sorry
+                      | true =>
+                          cases hstr : envStable (loopJoinEnv w'.η w'.Γ fb'.falls writes) w'.Γ with
+                          | false =>
+                              -- MIXED (the coarse exits, the refined recurses)
+                              sorry
+                          | true =>
+                              -- both exit: the tails' coverage at the join worlds
+                              -- the coarse's tail
+                              cases htc : checkSeq sigs r
+                                  { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
+                              | reject s2 why2 =>
+                                  -- the coarse's tail rejects → the whole rejects → True
+                                  simp only [checkLoopIter, hbc, hstacksc, hbr, hstacksr,
+                                    hstc, hstr, htc]
+                                  exact True.intro
+                              | flows fr =>
+                                  -- the refined's tail
+                                  cases htr : checkSeq sigs r
+                                      { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } rest with
+                                  | reject s3 why3 =>
+                                      refine specLeR ⟨s3, why3, ?_⟩
+                                      simp only [checkLoopIter, hbc, hstacksc, hbr, hstacksr,
+                                        hstc, hstr, htc, htr]
+                                  | flows fr' =>
+                                      -- the tails' falls coverage via hrest
+                                      have hcovr : ∀ v' ∈ fr'.falls, ∃ u ∈ fr.falls, worldLe v' u := by
+                                        obtain ⟨fr2, hfl, hcov⟩ := specLe_flows_elim
+                                          (specLeR_flows_left (hrest _ _ hwj) ⟨fr', htr⟩)
+                                        intro v' hv'
+                                        rw [← hfl] at hcov
+                                        exact hcov v' hv'
+                                      refine Or.inr ?_
+                                      simp only [checkLoopIter, hbc, hstacksc, hbr, hstacksr,
+                                        hstc, hstr, htc, htr]
+                                      exact hcovr
