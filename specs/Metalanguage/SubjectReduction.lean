@@ -14879,6 +14879,22 @@ theorem worldsStacksEmpty_congr : ∀ {fs1 fs2 : Worlds}, fallsCongr fs1 fs2 →
             (u'.σ.length == 0 && worldsStacksEmpty fs')
           rw [hσ, ih hfs]
 
+/-- The OLD join's lookup congruence (genericJoinEnv: the binding
+    is the constant anyT, so the ws do not matter — only the Γ
+    fallback and the xs-heads do; the same case analysis as
+    worldCongr_bind). -/
+theorem genericJoinEnv_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
+    {ws1 ws2 : Worlds} {xs : List «String»}
+    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
+    ∀ (x : «String»), tyLookup (genericJoinEnv η Γ1 ws1 xs) x
+      = tyLookup (genericJoinEnv η Γ2 ws2 xs) x := by
+  intro x
+  unfold genericJoinEnv genericJoinBinding
+  rw [tyLookup_append, tyLookup_append]
+  cases hl : tyLookup (xs.map fun y => (y, anyT)) x with
+  | none => exact hΓ x
+  | some t => rfl
+
 /-- envGenericStable transfers over lookup agreement (the binding
     is the constant anyT; the comparison reads the Γ through
     lookupTyOrAbsent). -/
@@ -14907,36 +14923,231 @@ theorem checkRepeatWhileCore_resCongr {sigs : SigTable} {r : Ty}
         be1 bi1 te1 ti1)
       (checkRepeatWhileCore sigs r w2 c body rest entryTy2
         be2 bi2 te2 ti2) := by
-  -- The full cascade (all transfers identified and proven at the
-  -- lemma level): the sigma via worldCongr (the mixed cases are
-  -- trans-chain contradictions), the entryTy, the tmoves guards
-  -- (identical t), the body's/invariant's verdicts via resCongr's
-  -- agreement (the mixed cases are False elims), the neutrality
-  -- via worldsStacksEmpty_congr, the J-typing via
-  -- genericJoinEnv_congr + typeOfE_congr, the stability via
-  -- envGenericStable_congr (the J-lookup agreement), and the
-  -- falseResult/tail falls via hti. The eq_def's elaborated form
-  -- uses DEPENDENT matches (match res, heq with) — the by-hand
-  -- show/cascade cannot spell them; the SPLIT-based approach
-  -- (mirroring the eta layer's checkRepeatWhileCore_falls_eta's
-  -- split-at-hv structure, adapted to the goal) is the route.
-  sorry
+  unfold checkRepeatWhileCore
+  rw [hc.2.1]
+  cases hσ : w2.σ with
+  | nil =>
+      rw [het]
+      cases het2 : entryTy2 with
+      | none => exact True.intro
+      | some t =>
+          try dsimp only
+          cases htm : tmoves t [.anyValue .bool] with
+          | false => exact True.intro
+          | true =>
+              try dsimp only
+              cases hbeq : be1 with
+              | reject s why =>
+                  cases hbe2 : be2 with
+                  | reject s2 why2 => exact True.intro
+                  | flows f2 =>
+                      rw [hbeq, hbe2] at hbe
+                      exact (hbe : False).elim
+              | flows fb1 =>
+                  cases hbe2 : be2 with
+                  | reject s2 why2 =>
+                      rw [hbeq, hbe2] at hbe
+                      exact (hbe : False).elim
+                  | flows fb2 =>
+                      rw [hbeq, hbe2] at hbe
+                      have hfs : fallsCongr fb1.falls fb2.falls := hbe
+                      try dsimp only
+                      have hneuEq : worldsStacksEmpty fb2.falls
+                          = worldsStacksEmpty fb1.falls :=
+                        (worldsStacksEmpty_congr hfs).symm
+                      rw [hneuEq]
+                      cases hneu : worldsStacksEmpty fb1.falls with
+                      | false => exact True.intro
+                      | true =>
+                          try dsimp only
+                          have hη2 : w2.η = w1.η := hc.1.symm
+                          rw [hη2]
+                          have hJΓ : ∀ x, tyLookup
+                              (genericJoinEnv w1.η w1.Γ fb1.falls (instrsWrites body)) x
+                              = tyLookup
+                                (genericJoinEnv w1.η w2.Γ fb2.falls (instrsWrites body)) x :=
+                            genericJoinEnv_congr (Γ1 := w1.Γ) (Γ2 := w2.Γ)
+                              (ws1 := fb1.falls) (ws2 := fb2.falls) (xs := instrsWrites body)
+                              hc.2.2
+                          have htyEq : typeOfE sigs
+                              (genericJoinEnv w1.η w1.Γ fb1.falls (instrsWrites body)) c
+                              = typeOfE sigs
+                                (genericJoinEnv w1.η w2.Γ fb2.falls (instrsWrites body)) c :=
+                            typeOfE_congr sigs hJΓ c
+                          rw [htyEq]
+                          cases hty : typeOfE sigs
+                              (genericJoinEnv w1.η w2.Γ fb2.falls (instrsWrites body)) c with
+                          | none => exact True.intro
+                          | some tj =>
+                              try dsimp only
+                              cases htm2 : tmoves tj [.anyValue .bool] with
+                              | false => exact True.intro
+                              | true =>
+                                  try dsimp only
+                                  cases hbieq : bi1 with
+                                  | reject s why =>
+                                      cases hbi2 : bi2 with
+                                      | reject s2 why2 => exact True.intro
+                                      | flows f2 =>
+                                          rw [hbieq, hbi2] at hbi
+                                          exact (hbi : False).elim
+                                  | flows fj1 =>
+                                      cases hbi2 : bi2 with
+                                      | reject s2 why2 =>
+                                          rw [hbieq, hbi2] at hbi
+                                          exact (hbi : False).elim
+                                      | flows fj2 =>
+                                          rw [hbieq, hbi2] at hbi
+                                          have hfjs : fallsCongr fj1.falls fj2.falls := hbi
+                                          try dsimp only
+                                          have hcond :
+                                              (worldsStacksEmpty fj2.falls &&
+                                                envGenericStable w1.η
+                                                  (genericJoinEnv w1.η w2.Γ fb2.falls
+                                                    (instrsWrites body)) fj2.falls
+                                                  (instrsWrites body))
+                                              = (worldsStacksEmpty fj1.falls &&
+                                                envGenericStable w1.η
+                                                  (genericJoinEnv w1.η w1.Γ fb1.falls
+                                                    (instrsWrites body)) fj1.falls
+                                                  (instrsWrites body)) := by
+                                            have hsw : worldsStacksEmpty fj2.falls
+                                              = worldsStacksEmpty fj1.falls :=
+                                              worldsStacksEmpty_congr (fallsCongr_symm hfjs)
+                                            rw [hsw]
+                                            rw [envGenericStable_congr
+                                              (Γ1 := genericJoinEnv w1.η w1.Γ fb1.falls
+                                                (instrsWrites body))
+                                              (Γ2 := genericJoinEnv w1.η w2.Γ fb2.falls
+                                                (instrsWrites body))
+                                              (ws1 := fj1.falls) (ws2 := fj2.falls)
+                                              (xs := instrsWrites body) hJΓ]
+                                          rw [hcond]
+                                          cases hgc : worldsStacksEmpty fj1.falls &&
+                                              envGenericStable w1.η
+                                                (genericJoinEnv w1.η w1.Γ fb1.falls
+                                                  (instrsWrites body)) fj1.falls
+                                              (instrsWrites body) with
+                                          | false => exact True.intro
+                                          | true =>
+                                              try dsimp only
+                                              cases hbot : boolOnlyTrue tj with
+                                              | true => exact True.intro
+                                              | false =>
+                                                  cases hfr1 : ti1 () with
+                                                  | reject s2 why2 =>
+                                                      cases hfr2 : ti2 () with
+                                                      | reject s3 why3 => exact True.intro
+                                                      | flows fr2 =>
+                                                          rw [hfr1, hfr2] at hti
+                                                          exact (hti : False).elim
+                                                  | flows fr1 =>
+                                                      cases hfr2 : ti2 () with
+                                                      | reject s3 why3 =>
+                                                          rw [hfr1, hfr2] at hti
+                                                          exact (hti : False).elim
+                                                      | flows fr2 =>
+                                                          rw [hfr1, hfr2] at hti
+                                                          exact hti
+  | cons t σ' => exact True.intro
 
-/-- The OLD join's lookup congruence (genericJoinEnv: the binding
-    is the constant anyT, so the ws do not matter — only the Γ
-    fallback and the xs-heads do; the same case analysis as
-    worldCongr_bind). -/
-theorem genericJoinEnv_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
-    {ws1 ws2 : Worlds} {xs : List «String»}
-    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
-    ∀ (x : «String»), tyLookup (genericJoinEnv η Γ1 ws1 xs) x
-      = tyLookup (genericJoinEnv η Γ2 ws2 xs) x := by
-  intro x
-  unfold genericJoinEnv genericJoinBinding
-  rw [tyLookup_append, tyLookup_append]
-  cases hl : tyLookup (xs.map fun y => (y, anyT)) x with
-  | none => exact hΓ x
-  | some t => rfl
+/-- boolBranchTC's congruence: the per-atom dispatch (the boolean
+    atoms merge; the others reject identically). -/
+theorem boolBranchTC_resCongr {site : Instr} {ts : Ty}
+    {tr1 tr2 fr1 fr2 : TCResult}
+    (htr : resCongr tr1 tr2) (hfr : resCongr fr1 fr2) :
+    resCongr (boolBranchTC site ts tr1 fr1) (boolBranchTC site ts tr2 fr2) := by
+  have key : ∀ (l : Ty), ∀ (acc1 acc2 : TCResult), resCongr acc1 acc2 →
+      resCongr
+        (l.foldl (fun acc a => mergeTC acc
+          (match a with
+           | .isValue (.boolean Bool.true) => tr1
+           | .isValue (.boolean Bool.false) => fr1
+           | .anyValue .bool => mergeTC tr1 fr1
+           | _ => .reject site "loop verdict is not boolean")) acc1)
+        (l.foldl (fun acc a => mergeTC acc
+          (match a with
+           | .isValue (.boolean Bool.true) => tr2
+           | .isValue (.boolean Bool.false) => fr2
+           | .anyValue .bool => mergeTC tr2 fr2
+           | _ => .reject site "loop verdict is not boolean")) acc2) := by
+    intro l
+    induction l with
+    | nil => intro acc1 acc2 hacc; exact hacc
+    | cons a l ih =>
+        intro acc1 acc2 hacc
+        refine ih _ _ (mergeTC_resCongr hacc ?_)
+        cases a with
+        | isValue vv =>
+            cases vv with
+            | boolean b =>
+                cases b with
+                | true => exact htr
+                | false => exact hfr
+            | undefined | null | number _ | str _ | obj _
+            | descV _ | compl _ _ | listV _ => exact True.intro
+        | anyValue cc =>
+            cases cc with
+            | bool => exact mergeTC_resCongr htr hfr
+            | undef | null | num | str | list | obj _ | desc => exact True.intro
+        | complN _ | complT | desc _ | notPresent => exact True.intro
+  exact key ts vacOk vacOk True.intro
+
+/-- checkRepeatWhileAux's congruence. -/
+theorem checkRepeatWhileAux_resCongr {sigs : SigTable} {r : Ty}
+    {w1 w2 : World} {c : Expr} {body rest : List Instr}
+    {entryTy1 entryTy2 : Option Ty}
+    {be1 be2 bi1 bi2 : TCResult}
+    {te1 te2 ti1 ti2 : Unit → TCResult}
+    (hc : worldCongr w1 w2) (het : entryTy1 = entryTy2)
+    (hbe : resCongr be1 be2) (hbi : resCongr bi1 bi2)
+    (hti : resCongr (ti1 ()) (ti2 ()))
+    (hte : resCongr (te1 ()) (te2 ())) :
+    resCongr (checkRepeatWhileAux sigs r w1 c body rest entryTy1 be1 bi1 te1 ti1)
+      (checkRepeatWhileAux sigs r w2 c body rest entryTy2 be2 bi2 te2 ti2) := by
+  unfold checkRepeatWhileAux
+  rw [het, hc.2.1]
+  cases hσ : w2.σ with
+  | nil =>
+      cases het2 : entryTy2 with
+      | none => exact True.intro
+      | some t =>
+          try dsimp only
+          have hη2 : w2.η = w1.η := hc.1.symm
+          rw [hη2]
+          cases htm : tmoves (normalizeTy w1.η t) [.anyValue .bool] with
+          | false => exact True.intro
+          | true =>
+              try dsimp only
+              exact boolBranchTC_resCongr
+                (checkRepeatWhileCore_resCongr hc rfl hbe hbi hti)
+                hte
+  | cons t σ' => exact True.intro
+
+/-- checkRepeatTestAux's congruence. -/
+theorem checkRepeatTestAux_resCongr {sigs : SigTable} {r : Ty}
+    {w1 w2 : World} {c : Expr} {body rest : List Instr} {ts : Ty}
+    {be1 be2 bi1 bi2 : TCResult}
+    {te1 te2 ti1 ti2 : Unit → TCResult}
+    (hc : worldCongr w1 w2)
+    (hbe : resCongr be1 be2) (hbi : resCongr bi1 bi2)
+    (hti : resCongr (ti1 ()) (ti2 ()))
+    (hte : resCongr (te1 ()) (te2 ())) :
+    resCongr (checkRepeatTestAux sigs r w1 c body rest ts be1 bi1 te1 ti1)
+      (checkRepeatTestAux sigs r w2 c body rest ts be2 bi2 te2 ti2) := by
+  unfold checkRepeatTestAux
+  have hη2 : w2.η = w1.η := hc.1.symm
+  rw [hη2]
+  have htyEq : typeOfE sigs w1.Γ c = typeOfE sigs w2.Γ c :=
+    typeOfE_congr sigs hc.2.2 c
+  rw [htyEq]
+  cases hty : typeOfE sigs w2.Γ c with
+  | none =>
+      exact boolBranchTC_resCongr
+        (checkRepeatWhileCore_resCongr hc rfl hbe hbi hti) hte
+  | some t =>
+      exact boolBranchTC_resCongr
+        (checkRepeatWhileCore_resCongr hc rfl hbe hbi hti) hte
 
 /-- The falls-varying join congruence (the SR-native form, on the
     checker's inline join bodies): lookup-agreeing envs and
@@ -15208,17 +15419,70 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
     simp only [checkSeq, if_neg hnot, hsome, hsome2, resCongr]
     exact markThrow_resCongr (ih _ (worldCongr_push_eta hc (by rw [hc.1])))
   case case28 =>
-    -- the repeat family: markThrow + checkRepeatWhileAux with the
-    -- param-level congruences (the body's/invariant's/tails' resCongr
-    -- at the related worlds + the genericJoinEnv's lookup congruence —
-    -- the OLD join, distinct from loopJoinEnv). The aux-level cascade
-    -- mirrors the eta layer's checkRepeatWhileCore/Aux/TestAux_falls_eta
-    -- but with resCongr: the guards transfer (the sigma via hc, the
-    -- entryTy via typeOfE_congr, the body's verdict via the resCongr's
-    -- reject/flows agreement, the neutrality via worldsStacksEmpty_congr
-    -- over the fallsCongr, the stability via envStable_of_lookup_eq +
-    -- the genericJoinEnv congruence).
-    sorry
+    rename_i sigs r w c body rest ih4 ih3 ih2 ih1
+    intro w2 hc
+    have het : typeOfE sigs w.Γ c = typeOfE sigs w2.Γ c :=
+      typeOfE_congr sigs (fun x => hc.2.2 x) c
+    have hbe := ih4 w2 hc
+    have hJΓ : ∀ x, tyLookup
+        (genericJoinEnv w.η w.Γ
+          (match checkSeq sigs r w body with
+           | TCResult.flows fb => fb.falls
+           | TCResult.reject site why => []) (instrsWrites body)) x
+        = tyLookup
+          (genericJoinEnv w2.η w2.Γ
+            (match checkSeq sigs r w2 body with
+             | TCResult.flows fb => fb.falls
+             | TCResult.reject site why => []) (instrsWrites body)) x :=
+      genericJoinEnv_congr (Γ1 := w.Γ) (Γ2 := w2.Γ)
+        (ws1 := match checkSeq sigs r w body with
+          | TCResult.flows fb => fb.falls
+          | TCResult.reject site why => [])
+        (ws2 := match checkSeq sigs r w2 body with
+          | TCResult.flows fb => fb.falls
+          | TCResult.reject site why => [])
+        (xs := instrsWrites body) (fun x => hc.2.2 x)
+    have hJ : worldCongr
+        { η := w.η,
+          Γ :=
+            genericJoinEnv w.η w.Γ
+              (match checkSeq sigs r w body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := w.σ }
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r w2 body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := w2.σ } :=
+      ⟨hc.1, hc.2.1, hJΓ⟩
+    simp only [checkSeq]
+    refine markThrow_resCongr (checkRepeatWhileAux_resCongr hc het hbe
+      (ih3
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r w2 body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := w2.σ }
+        hJ)
+      (ih1
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r w2 body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := w2.σ }
+        hJ)
+      (ih2 w2 hc))
   case case29 =>
     rename_i hnone
     intro w2 hc
@@ -15309,7 +15573,79 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
     have hnil2 : w2.σ = [] := hc.2.1 ▸ hnil
     simp only [checkSeq, hpop, hpop2, hnil, hnil2, resCongr]
     exact True.intro
-  case case45 => sorry
+  case case45 =>
+    rename_i sigs r w c body rest hpop ts σ' hσ w₀ ih5 ih4 ih3 ih2 ih1
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    have hpop' : popTy [.anyValue .bool] (ts :: σ') = some [] := hσ ▸ hpop
+    have hc0 : worldCongr
+        { η := w.η, Γ := w.Γ, σ := σ' }
+        { η := w2.η, Γ := w2.Γ, σ := σ' } :=
+      ⟨hc.1, rfl, hc.2.2⟩
+    have hJΓ : ∀ x, tyLookup
+        (genericJoinEnv w₀.η w₀.Γ
+          (match checkSeq sigs r w₀ body with
+          | TCResult.flows fb => fb.falls
+          | TCResult.reject site why => []) (instrsWrites body)) x
+        = tyLookup
+          (genericJoinEnv w2.η w2.Γ
+            (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
+            | TCResult.flows fb => fb.falls
+            | TCResult.reject site why => []) (instrsWrites body)) x :=
+      genericJoinEnv_congr (Γ1 := w₀.Γ) (Γ2 := w2.Γ)
+        (ws1 := match checkSeq sigs r w₀ body with
+          | TCResult.flows fb => fb.falls
+          | TCResult.reject site why => [])
+        (ws2 := match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
+          | TCResult.flows fb => fb.falls
+          | TCResult.reject site why => [])
+        (xs := instrsWrites body) (fun x => hc.2.2 x)
+    have hJ : worldCongr
+        { η := w₀.η,
+          Γ :=
+            genericJoinEnv w₀.η w₀.Γ
+              (match checkSeq sigs r w₀ body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := w₀.σ }
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := σ' } :=
+      ⟨hc.1, rfl, hJΓ⟩
+    simp only [checkSeq, hσ, hσ2, hpop']
+    refine checkRepeatTestAux_resCongr hc0 ?_ ?_ ?_ ?_
+    · exact ih5
+        { η := w2.η, Γ := w2.Γ, σ := σ' }
+        hc0
+    · exact ih3
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := σ' }
+        hJ
+    · exact ih1
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := σ' }
+        hJ
+    · exact ih2
+        { η := w2.η, Γ := w2.Γ, σ := σ' }
+        hc0
   case case46 =>
     rename_i sigs r w c body rest hpop
     intro w2 hc
