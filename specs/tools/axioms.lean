@@ -130,6 +130,11 @@ import Metalanguage.SubjectReduction
 #print axioms joinBinding_out_fst
 #print axioms joinBinding_some_ne
 #print axioms loopJoinEnv_envCov
+#print axioms tyCov_tyle
+#print axioms tyLe_append
+#print axioms tyLe_eraseDups
+#print axioms genTy_tyle
+#print axioms loopJoinEnv_envLe_le
 #print axioms loopJoinEnv_const
 #print axioms joinRound_iter_const
 #print axioms joinRound_no_late_new'
