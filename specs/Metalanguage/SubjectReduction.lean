@@ -13977,7 +13977,11 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     simp only [checkSeq, hpop, fallsOf] at hv
     exact absurd hv (by simp)
   case case48 => sorry
-  case case49 => sorry
+  case case49 =>
+    rename_i hpop hnil
+    intro v hv
+    rw [checkSeq, hpop, hnil] at hv
+    exact absurd hv (by simp [fallsOf])
   case case50 =>
     rename_i sigs r w x body rest hpop
     intro v hv
