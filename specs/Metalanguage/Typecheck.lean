@@ -1155,12 +1155,15 @@ def checkForCore (r : Ty) (w₀ : World) (x : «String») (body rest : List Inst
       else .reject site "loop body is not stack-neutral"
 
 /-- The loop-invariant join of ONE round's falls: each WRITTEN
-    variable's binding absorbs the generalization of its fall
-    bindings (the current binding kept — the growth is monotone).
+    variable's binding is the JOIN TYPE unbound | bound — notPresent
+    is ALWAYS in the join, so both the unbound world (notPresent)
+    and the bound worlds (the cur and the gen atoms) sit below it,
+    and a later presence test splits into BOTH branches: every if
+    after the loop is checked. (Without this, unbound is NOT a
+    subtype of bound — the presence test observes the difference.)
     Variables the body does not write are untouched: the body only
     refines them, and the refinement stays below the invariant by
-    covariance. Non-written refinements therefore never change the
-    join, which is what makes the iteration converge. -/
+    covariance. -/
 def loopJoinEnv (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
     (xs : List «String») : TyEnv :=
   let joined := xs.filterMap (fun x =>
@@ -1168,11 +1171,8 @@ def loopJoinEnv (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
       match tyLookup u.Γ x with
       | some t => [t]
       | none => [])
-    match ts with
-    | [] => none
-    | _ =>
-        let cur := (tyLookup Γ x).getD []
-        some (x, eraseDups (cur ++ generalizeTy η ts.flatten)))
+    let cur := (tyLookup Γ x).getD []
+    some (x, eraseDups (VTy.notPresent :: cur ++ generalizeTy η ts.flatten)))
   joined ++ Γ
 
 /-- Pointwise lookup equality of two environments (the fixed-point
