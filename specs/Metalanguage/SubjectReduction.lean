@@ -15480,11 +15480,25 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
         rw [if_pos hneu, if_pos hneu2, if_neg hnotstable, if_neg hns2]
         exact ihiter _ hwj
   case case61 =>
-    -- the not-neutral case: both sides reject (the w2's not-neutrality
-    -- from the fallsCongr's sigma-components via worldsStacksEmpty_congr);
-    -- the case-binder alignment (two extra inaccessible binders) needs
-    -- the dedicated pass
-    sorry
+    rename_i sigs r w writes body rest site fuel fb hbody hneu ihbody
+    intro w2 hc
+    cases hb2 : checkSeq sigs r w2 body with
+    | reject s why =>
+        rw [checkLoopIter, checkLoopIter]
+        simp only [hbody, hb2]
+        rw [if_neg hneu]
+        exact True.intro
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihbody w2 hc
+          rw [hbody, hb2] at h2
+          exact h2
+        have hneu2 : ¬(worldsStacksEmpty fb2.falls = true) :=
+          fun hcon => hneu (by rw [worldsStacksEmpty_congr hfb]; exact hcon)
+        rw [checkLoopIter, checkLoopIter]
+        simp only [hbody, hb2]
+        rw [if_neg hneu, if_neg hneu2]
+        exact True.intro
   case case62 =>
     rename_i ih
     intro w2 hc
