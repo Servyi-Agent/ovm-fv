@@ -13807,8 +13807,16 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     rw [checkSeq] at hv
     exact ih v hv
-  case case20 => sorry
-  case case21 => sorry
+  case case20 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case21 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
   case case22 =>
     rename_i ih
     intro v hv
@@ -13840,7 +13848,17 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     rw [checkSeq, if_neg hnot, hsome] at hv
     exact markThrow_falls_eta sigs
       (Expr.isBoolVal b (Expr.call f [Expr.nv x])) _ ih v hv
-  case case28 => sorry
+  case case28 =>
+    rename_i sigs r w c body rest ih4 ih3 ih2 ih1
+    have htail : ∀ (v : World), v ∈ fallsOf (checkSeq sigs r
+        { η := w.η, Γ := genericJoinEnv w.η w.Γ (match checkSeq sigs r w body with
+          | TCResult.flows fb => fb.falls | TCResult.reject _ _ => []) (instrsWrites body),
+          σ := w.σ } rest) → v.η = w.η := ih1
+    intro v hv
+    rw [checkSeq] at hv
+    refine markThrow_falls_eta sigs c _ ?_ v hv
+    exact checkRepeatWhileAux_falls_eta (X := w.η) sigs r w c body rest _ _ _ _ _
+      (fun t => checkRepeatWhileCore_falls_eta (X := w.η) sigs r w c body rest _ _ _ _ _ htail) ih2
   case case29 =>
     rename_i hnone
     intro v hv
