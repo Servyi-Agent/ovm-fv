@@ -13904,6 +13904,157 @@ theorem forkTC_congr {site : Instr} {ws1 ws2 : Worlds} {k1 k2 : World → TCResu
                       (mergeTC_resCongr hacc (hk hu'))
           exact key (u :: fs) (u' :: fs') hws noFlows noFlows True.intro
 
+/-- Option-worlds congruence (step1's result shape). -/
+def optWorldsCongr (o1 o2 : Option Worlds) : Prop :=
+  match o1, o2 with
+  | some ws1, some ws2 => fallsCongr ws1 ws2
+  | none, none => True
+  | _, _ => False
+
+/-- step1's congruence: the machine step reads only the stack (and
+    kSet's binding update is congruent). -/
+theorem step1_congr {sigs : SigTable} {i : Instr} {w1 w2 : World}
+    (h : worldCongr w1 w2) :
+    optWorldsCongr (step1 sigs i w1) (step1 sigs i w2) := by
+  obtain ⟨hη, hσ, hΓ⟩ := h
+  cases i with
+  | kSet x =>
+      simp only [step1]
+      rw [hσ]
+      cases hσ' : w2.σ with
+      | nil => exact True.intro
+      | cons t σ' =>
+          simp only
+          exact ⟨⟨hη, rfl, (worldCongr_bind x t ⟨hη, hσ, hΓ⟩).2.2⟩, True.intro⟩
+  | kPop =>
+      simp only [step1]
+      rw [hσ]
+      cases hσ' : w2.σ with
+      | nil => exact True.intro
+      | cons t σ' => simp only; exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+  | kCall f n =>
+      simp only [step1]
+      rw [hσ]
+      cases hsig : sigFind sigs f with
+      | none => exact True.intro
+      | some pr =>
+          obtain ⟨ps, retj⟩ := pr
+          simp only
+          cases hl : ps.length == n || (ps.length == n + 1) with
+          | false => exact True.intro
+          | true =>
+              simp only
+              cases hpop : popArgs (if ps.length == n then ps else ps.take n) w2.σ with
+              | false => exact True.intro
+              | true =>
+                  simp only
+                  exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+  | kTest =>
+      simp only [step1]
+      rw [hσ]
+      cases hσ' : w2.σ with
+      | nil => exact True.intro
+      | cons t σ' =>
+          simp only
+          cases hco : complOnly t with
+          | false => exact True.intro
+          | true =>
+              simp only
+              cases hn : complNormals t with
+              | nil =>
+                  cases hth : complHasThrow t with
+                  | false => exact True.intro
+                  | true =>
+                      simp only
+                      exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+              | cons a as =>
+                  simp only
+                  cases hth : complHasThrow t with
+                  | false =>
+                      simp only
+                      exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+                  | true =>
+                      simp only
+                      exact ⟨⟨hη, rfl, hΓ⟩, ⟨⟨hη, rfl, hΓ⟩, True.intro⟩⟩
+  | kUnwrap =>
+      simp only [step1]
+      rw [hσ]
+      cases hσ' : w2.σ with
+      | nil => exact True.intro
+      | cons t σ' =>
+          simp only
+          cases hu : unwrapSlot t with
+          | none => exact True.intro
+          | some ps => exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+  | kIMeth nm n =>
+      simp only [step1]
+      rw [hσ]
+      cases hm : mopArity nm == some n with
+      | false => exact True.intro
+      | true =>
+          simp only
+          cases hpop : popTyN n anyT w2.σ with
+          | none => exact True.intro
+          | some σ₁ =>
+              simp only
+              cases hpop2 : popAObj σ₁ with
+              | none => exact True.intro
+              | some σ₂ => exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+  | kMkList n =>
+      simp only [step1]
+      rw [hσ]
+      cases hpop : popTyN n anyT w2.σ with
+      | none => exact True.intro
+      | some σ₁ => simp only; exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+  | kNewSlot sn =>
+      simp only [step1]
+      rw [hσ]
+      cases hslot : slotOfName sn with
+      | none => exact True.intro
+      | some s =>
+          simp only
+          cases hpop : popTy anyT w2.σ with
+          | none => exact True.intro
+          | some σ₁ => exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+  | kPrim1 p =>
+      cases hp : p with
+      | pWrapC =>
+          simp only [step1]
+          rw [hσ]
+          cases hσ' : w2.σ with
+          | nil => exact True.intro
+          | cons t σ' =>
+              simp only
+              cases hco : complOnly t with
+              | true => exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+              | false =>
+                  cases hb : bareSlot t with
+                  | none => exact True.intro
+                  | some wt => exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+      | pThrowC =>
+          simp only [step1]
+          rw [hσ]
+          cases hσ' : w2.σ with
+          | nil => exact True.intro
+          | cons t σ' => simp only; exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+      | pIsObj | pIsNotObj | pIsNotU | pHasCall | pHasCtor | pIsU
+      | pIsTrue | pIsFalse | pNullOrUnd | pIsNull | pIsType _
+      | pHasField _ | pDescField _ | pIsStr _ | pPred _ _
+      | pIsNormalC | pIsCompletion | pIsThrowC | pUnwrapC =>
+          simp only [step1]
+          rw [hσ]
+          try split
+          try split
+          all_goals first
+            | exact True.intro
+            | exact ⟨⟨hη, rfl, hΓ⟩, True.intro⟩
+            | exact ⟨⟨hη, hσ, hΓ⟩, True.intro⟩
+
+  | kRet | kIte _ _ | kEval _ | kTestVar _ _ | kRepeatWhile _ _
+  | kRepeatTest _ _ | kForStart _ _ | kForBody _ _ _ | kAssert =>
+      simp only [step1]
+      exact ⟨⟨hη, hσ, hΓ⟩, True.intro⟩
+
 theorem markThrow_falls_eta {X : HeapCallableTy} (sigs : SigTable) (ex : Expr)
     (res : TCResult) (h : ∀ v ∈ fallsOf res, v.η = X) :
     ∀ v ∈ fallsOf (markThrow sigs ex res), v.η = X := by
