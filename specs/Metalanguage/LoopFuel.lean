@@ -1,4 +1,4 @@
-import Metalanguage.Typecheck
+import Metalanguage.SubjectReduction
 
 /- # The loop-fuel sufficiency layer.
 
@@ -868,3 +868,165 @@ theorem eraseDups_round_stable (l m : List VTy) (hnd : l.Nodup) :
           · exact Bool.noConfusion (hmc.symm.trans
               (List.contains_iff_mem.mpr hE2))
       | false => rfl
+
+/- ## The join-covariance kit (for the loop SR arms).
+
+    The refined join must be covered by the coarse join — the
+    envCov component of the worldLe between the loop iterations
+    (case58/60 of the specialize induction). -/
+
+/-- Generalization is covariant on the atom grid — at the
+    atomCov level, because the object-location case
+    (gen (isValue (obj l)) = anyValue (.obj (eta l)) below
+    anyValue (.obj b)) needs exactly the eta-agreement the
+    decAgree component carries. -/
+theorem genAtom_cov (η : HeapCallableTy) : ∀ (a' a : VTy),
+    atomCov η a' a →
+    atomCov η (generalizeAtom η a') (generalizeAtom η a) := by
+  intro a'
+  induction a' with
+  | complN p ih =>
+      intro a h
+      cases a with
+      | complN q =>
+          unfold atomCov at h ⊢
+          obtain ⟨ht, hd, hp⟩ := h
+          have ihpq := ih q hp
+          refine ⟨?_, ?_, ?_⟩
+          · show tmovesV (generalizeAtom η p) (generalizeAtom η q) = Bool.true
+            exact atomCov_tmoves ihpq
+          · exact decAgree_complN
+          · show atomCov η (generalizeAtom η p) (generalizeAtom η q)
+            exact ihpq
+      | complT => exact Bool.noConfusion (atomCov_tmoves h)
+      | anyValue c => exact Bool.noConfusion (atomCov_tmoves h)
+      | isValue v => exact Bool.noConfusion (atomCov_tmoves h)
+      | desc fs => exact Bool.noConfusion (atomCov_tmoves h)
+      | notPresent => exact Bool.noConfusion (atomCov_tmoves h)
+  | complT =>
+      intro a h
+      cases a with
+      | complT => exact h
+      | complN q => exact Bool.noConfusion (atomCov_tmoves h)
+      | anyValue c => exact Bool.noConfusion (atomCov_tmoves h)
+      | isValue v => exact Bool.noConfusion (atomCov_tmoves h)
+      | desc fs => exact Bool.noConfusion (atomCov_tmoves h)
+      | notPresent => exact Bool.noConfusion (atomCov_tmoves h)
+  | anyValue c' =>
+      intro a h
+      cases a with
+      | anyValue c => exact h
+      | complN q => exact Bool.noConfusion (atomCov_tmoves h)
+      | complT => exact Bool.noConfusion (atomCov_tmoves h)
+      | isValue v => exact Bool.noConfusion (atomCov_tmoves h)
+      | desc fs => exact Bool.noConfusion (atomCov_tmoves h)
+      | notPresent => exact Bool.noConfusion (atomCov_tmoves h)
+  | notPresent =>
+      intro a h
+      cases a with
+      | notPresent => exact h
+      | complN q => exact Bool.noConfusion (atomCov_tmoves h)
+      | complT => exact Bool.noConfusion (atomCov_tmoves h)
+      | anyValue c => exact Bool.noConfusion (atomCov_tmoves h)
+      | isValue v => exact Bool.noConfusion (atomCov_tmoves h)
+      | desc fs => exact Bool.noConfusion (atomCov_tmoves h)
+  | desc fs' =>
+      intro a h
+      cases a with
+      | desc fs => exact atomCov_refl _ _
+      | anyValue c =>
+          cases c with
+          | desc => exact atomCov_refl _ _
+          | undef => exact Bool.noConfusion (atomCov_tmoves h)
+          | null => exact Bool.noConfusion (atomCov_tmoves h)
+          | bool => exact Bool.noConfusion (atomCov_tmoves h)
+          | num => exact Bool.noConfusion (atomCov_tmoves h)
+          | str => exact Bool.noConfusion (atomCov_tmoves h)
+          | obj b => exact Bool.noConfusion (atomCov_tmoves h)
+          | list => exact Bool.noConfusion (atomCov_tmoves h)
+      | complN q => exact Bool.noConfusion (atomCov_tmoves h)
+      | complT => exact Bool.noConfusion (atomCov_tmoves h)
+      | isValue v => exact Bool.noConfusion (atomCov_tmoves h)
+      | notPresent => exact Bool.noConfusion (atomCov_tmoves h)
+  | isValue v' =>
+      intro a h
+      cases a with
+      | isValue v =>
+          have hv : v' = v := eq_of_beq (atomCov_tmoves h)
+          subst hv
+          exact atomCov_refl _ _
+      | anyValue c =>
+          cases v' with
+          | obj loc =>
+              cases c with
+              | obj b =>
+                  unfold atomCov at h
+                  obtain ⟨ht, hd, hp⟩ := h
+                  have heta : η loc = b := by
+                    have h1 := hd "IsCallable" (isCallableAtom η) rfl
+                    exact h1
+                  show atomCov η (VTy.anyValue (.obj (η loc)))
+                    (VTy.anyValue (.obj b))
+                  rw [heta]
+                  exact atomCov_refl _ _
+              | undef | null | bool | num | str | list | desc =>
+                  exact Bool.noConfusion (atomCov_tmoves h)
+          | undefined =>
+              have hc : Ctor.undef = c := of_decide_eq_true (atomCov_tmoves h)
+              subst hc
+              exact atomCov_refl _ _
+          | null =>
+              have hc : Ctor.null = c := of_decide_eq_true (atomCov_tmoves h)
+              subst hc
+              exact atomCov_refl _ _
+          | boolean b =>
+              have hc : Ctor.bool = c := of_decide_eq_true (atomCov_tmoves h)
+              subst hc
+              exact atomCov_refl _ _
+          | number n =>
+              have hc : Ctor.num = c := of_decide_eq_true (atomCov_tmoves h)
+              subst hc
+              exact atomCov_refl _ _
+          | str s =>
+              have hc : Ctor.str = c := of_decide_eq_true (atomCov_tmoves h)
+              subst hc
+              exact atomCov_refl _ _
+          | listV vs =>
+              have hc : Ctor.list = c := of_decide_eq_true (atomCov_tmoves h)
+              subst hc
+              exact atomCov_refl _ _
+          | descV d =>
+              have hc : Ctor.desc = c := of_decide_eq_true (atomCov_tmoves h)
+              subst hc
+              exact atomCov_refl _ _
+          | compl abrupt w =>
+              have hc : Ctor.undef = c := of_decide_eq_true (atomCov_tmoves h)
+              subst hc
+              exact atomCov_refl _ _
+      | complN q => exact Bool.noConfusion (atomCov_tmoves h)
+      | complT => exact Bool.noConfusion (atomCov_tmoves h)
+      | desc fs => exact Bool.noConfusion (atomCov_tmoves h)
+      | notPresent => exact Bool.noConfusion (atomCov_tmoves h)
+
+/-- Type-level generalization covariance. -/
+theorem genTy_cov {η : HeapCallableTy} {t' t : Ty}
+    (h : tyCov η t' t) : tyCov η (generalizeTy η t') (generalizeTy η t) := by
+  intro a' ha'
+  have hmem : a' ∈ List.map (generalizeAtom η) t' :=
+    (mem_eraseDups a' (List.map (generalizeAtom η) t')).mp ha'
+  rcases List.mem_map.mp hmem with ⟨b', hb', hgen⟩
+  obtain ⟨b, hb, hcov⟩ := h b' hb'
+  refine ⟨generalizeAtom η b, ?_, ?_⟩
+  · exact (mem_eraseDups (generalizeAtom η b)
+      (List.map (generalizeAtom η) t)).mpr
+      (List.mem_map.mpr ⟨b, hb, rfl⟩)
+  · rw [← hgen]
+    exact genAtom_cov η b' b hcov
+
+/-- Coverage survives deduplication. -/
+theorem tyCov_eraseDups {η : HeapCallableTy} {L' L : Ty}
+    (h : tyCov η L' L) : tyCov η (eraseDups L') (eraseDups L) := by
+  intro a' ha'
+  have hmem : a' ∈ L' := (mem_eraseDups a' L').mp ha'
+  obtain ⟨a, ha, hc⟩ := h a' hmem
+  exact ⟨a, (mem_eraseDups a L).mpr ha, hc⟩
