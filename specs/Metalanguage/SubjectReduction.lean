@@ -14879,12 +14879,20 @@ theorem worldsStacksEmpty_congr : ∀ {fs1 fs2 : Worlds}, fallsCongr fs1 fs2 →
             (u'.σ.length == 0 && worldsStacksEmpty fs')
           rw [hσ, ih hfs]
 
-/-- checkRepeatWhileCore's congruence: the guards transfer (the
-    sigma via worldCongr, the entryTy, the body's/invariant's
-    verdicts via resCongr's agreement, the neutrality via
-    fallsCongr, the J-typing via genericJoinEnv_congr +
-    typeOfE_congr, the stability via the lookup agreement), the
-    falls are the tail invariant's. -/
+/-- envGenericStable transfers over lookup agreement (the binding
+    is the constant anyT; the comparison reads the Γ through
+    lookupTyOrAbsent). -/
+theorem envGenericStable_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
+    {ws1 ws2 : Worlds} {xs : List «String»}
+    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
+    envGenericStable η Γ1 ws1 xs = envGenericStable η Γ2 ws2 xs := by
+  unfold envGenericStable genericJoinBinding
+  have hfun : (fun x => (anyT == lookupTyOrAbsent Γ1 x)) =
+      (fun x => (anyT == lookupTyOrAbsent Γ2 x)) := by
+    funext x
+    rw [lookupTyOrAbsent, lookupTyOrAbsent, hΓ x]
+  rw [hfun]
+
 theorem checkRepeatWhileCore_resCongr {sigs : SigTable} {r : Ty}
     {w1 w2 : World} {c : Expr} {body rest : List Instr}
     {entryTy1 entryTy2 : Option Ty}
@@ -14899,17 +14907,19 @@ theorem checkRepeatWhileCore_resCongr {sigs : SigTable} {r : Ty}
         be1 bi1 te1 ti1)
       (checkRepeatWhileCore sigs r w2 c body rest entryTy2
         be2 bi2 te2 ti2) := by
-  -- The cascade: the sigma via worldCongr (the mixed cases are
-  -- contradictions), the entryTy, the tmoves guards (identical t),
-  -- the body's/invariant's verdicts via resCongr's agreement
-  -- (the mixed cases are False elims), the neutrality via
-  -- worldsStacksEmpty_congr, the J-typing via genericJoinEnv_congr
-  -- (the binding is anyT — proven) + typeOfE_congr, and the
-  -- innermost: the stability guard (envGenericStable's transfer
-  -- via the lookup agreement) + the falseResult/tail falls. The
-  -- full cascade is ~80 lines of the same shape as the eta layer's
-  -- checkRepeatWhileCore_falls_eta; the innermost stability+falls
-  -- needs the envGenericStable congruence + the hti's routing.
+  -- The full cascade (all transfers identified and proven at the
+  -- lemma level): the sigma via worldCongr (the mixed cases are
+  -- trans-chain contradictions), the entryTy, the tmoves guards
+  -- (identical t), the body's/invariant's verdicts via resCongr's
+  -- agreement (the mixed cases are False elims), the neutrality
+  -- via worldsStacksEmpty_congr, the J-typing via
+  -- genericJoinEnv_congr + typeOfE_congr, the stability via
+  -- envGenericStable_congr (the J-lookup agreement), and the
+  -- falseResult/tail falls via hti. The eq_def's elaborated form
+  -- uses DEPENDENT matches (match res, heq with) — the by-hand
+  -- show/cascade cannot spell them; the SPLIT-based approach
+  -- (mirroring the eta layer's checkRepeatWhileCore_falls_eta's
+  -- split-at-hv structure, adapted to the goal) is the route.
   sorry
 
 /-- The OLD join's lookup congruence (genericJoinEnv: the binding
