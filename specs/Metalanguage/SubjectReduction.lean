@@ -13739,8 +13739,19 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
           | _ => intro v hv; exact absurd hv (by simp [fallsOf])
       | complN _ | complT | desc _ | notPresent =>
           intro v hv; exact absurd hv (by simp [fallsOf])
-  case case7 => sorry
-  case case8 => sorry
+  case case7 =>
+    rename_i sigs r w x rest hnone ih
+    intro v hv
+    simp only [checkSeq, hnone, fallsOf] at hv
+    exact ih v hv
+  case case8 =>
+    rename_i sigs r w x rest S hsome ih
+    intro v hv
+    simp only [checkSeq, fallsOf, hsome] at hv
+    exact forkTC_falls_eta (X := w.η) (Instr.kEval (Expr.varNotPresent x))
+      (split1 x [VTy.notPresent] w) (fun u => checkSeq sigs r u rest)
+      (split1_worlds_eta x [VTy.notPresent] w)
+      (fun u hu v hv => (ih u v hv).trans (split1_worlds_eta x [VTy.notPresent] w u hu)) v hv
   case case9 => sorry
   case case10 => sorry
   case case11 => sorry
