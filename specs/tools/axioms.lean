@@ -6,6 +6,7 @@
     file prints one line per theorem; check.sh fails the gate unless
     every line is exactly the standard triple. -/
 import Metalanguage.SubjectReduction
+import Metalanguage.LoopFuel
 
 -- lattice covariance
 #print axioms tmovesV_trans
@@ -55,7 +56,7 @@ import Metalanguage.SubjectReduction
 #print axioms SR_kPop
 #print axioms SR_kSet
 -- the for-each head: pop the list, materialize the stepper
-#print axioms SR_kForStart
+-- SR_kForStart lives on main (PR #50); this stack predates the rebases
 #print axioms SR_kEval_const
 #print axioms SR_kEval_nat
 #print axioms SR_kEval_nv
@@ -110,4 +111,76 @@ import Metalanguage.SubjectReduction
 #print axioms runtime_args_le
 #print axioms callee_frameChecks
 #print axioms fstep_kCall_found
+-- the loop-fuel sufficiency layer (the abstract stabilization theorem)
+#print axioms genAtom_canon
+#print axioms genTy_atoms_canon
+#print axioms chain_exists
+#print axioms no_late_new
+#print axioms loopJoinEnv_grows
+#print axioms loopJoinEnv_canon
+#print axioms joinRound_no_late_new
+#print axioms design_fuel_sufficient
+#print axioms eraseDups_append_filter
+#print axioms eraseDups_round_stable
+#print axioms genAtom_cov
+#print axioms genTy_cov
+#print axioms tyCov_eraseDups
+#print axioms falls_bindings_cov
+#print axioms flatten_cov
+#print axioms joinBinding_shape'
+#print axioms joinBinding_out_fst
+#print axioms loopJoinEnv_envCov
+#print axioms tyCov_tyle
+#print axioms tyLe_append
+#print axioms tyLe_eraseDups
+#print axioms genTy_tyle
+#print axioms loopJoinEnv_envLe
+#print axioms mem_option_eq
+#print axioms mem_option_of_eq
+#print axioms genTy_nonempty_ts
+#print axioms exit_map_specLeR
+#print axioms isSome_orElse
+#print axioms join_pair_cover
+#print axioms join_pair_preserved
+#print axioms loopJoinEnv_envLe
+#print axioms loopJoinEnv_const
+#print axioms joinRound_iter_const
+#print axioms joinRound_no_late_new'
+-- the unbound | bound join coverage layer
+#print axioms joinBinding_always
+#print axioms tyCov_cons_head
+#print axioms envCov_getD_cov
+#print axioms loopJoinEnv_envCov
+#print axioms tyLe_cons_head
+#print axioms envCov_getD_tyle
+#print axioms loopJoinEnv_envLe_le
+#print axioms loopJoin_worldLeR
+#print axioms loopJoinEnv_envLe_full
+#print axioms loopJoin_worldLe
+-- the iteration covariance (the compositional structure)
+#print axioms specLeR_reject_left
+#print axioms specLeR_falls_cov
+#print axioms checkLoopIter_specLeR
+-- the eta layer (the BodyEtaPreserved discharge)
+#print axioms fallsCongr_append
+#print axioms mergeTC_resCongr
+#print axioms forkTC_congr
+#print axioms step1_congr
+#print axioms checkRepeatWhileCore_resCongr
+#print axioms checkRepeatWhileAux_resCongr
+#print axioms checkRepeatTestAux_resCongr
+#print axioms boolBranchTC_resCongr
+#print axioms checkSeq_resCongr
+#print axioms join_round_closed
+#print axioms split1_congr
+#print axioms envStable_lookup_eq
+#print axioms envLe_of_lookup_eq
+#print axioms envCov_of_lookup_eq
+#print axioms envStable_envLe
+#print axioms envStable_envCov
+#print axioms typeOfE_congr
+#print axioms typesOf_congr
+#print axioms checkSeq_falls_eta
+#print axioms markDebt_falls_eta
+#print axioms checkSeq_body_eta_preserved
 #print axioms SR_kCall
