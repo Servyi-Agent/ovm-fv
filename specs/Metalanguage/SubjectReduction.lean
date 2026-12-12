@@ -14059,11 +14059,28 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     split at hv
     · exact ih1 v hv
     · exact ih1 v hv
-  case case61 => sorry
+  case case61 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hneu ih
+    intro v hv
+    simp only [checkLoopIter, hbody, if_neg hneu, fallsOf] at hv
+    exact absurd hv (by simp)
   case case62 =>
     rename_i sigs r w x body rest ih
     intro v hv
     simp only [checkForList, fallsOf] at hv
     exact ih v hv
-  case case63 => sorry
-  case case64 => sorry
+  case case63 =>
+    rename_i sigs r w x body rest v0 vs' site why hblock ih
+    intro v hv
+    simp only [checkForList, hblock, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case64 =>
+    rename_i sigs r w x body rest v0 vs' fb hblock ih2 ih1
+    intro v hv
+    simp only [checkForList, hblock] at hv
+    refine foldl_mergeTC_falls_eta (X := w.η) fb.falls
+      (fun u => checkForList sigs r u x body rest vs') noFlows ?_ ?_ v hv
+    · exact fun v' hv' => absurd hv' (by simp [fallsOf, noFlows])
+    · intro u hu v2 hv2
+      have hueta : u.η = w.η := ih2 u (by rw [hblock]; exact hu)
+      exact (ih1 u v2 hv2).trans hueta
