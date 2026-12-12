@@ -11199,6 +11199,97 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     exact (∀ (s : Instr) (why : String),
       checkForList sigs r w x body rest elems
         = TCResult.reject s why → ifuel s ≤ sfuel body + sfuel rest : Prop)
+  case case1 =>
+    rename_i sigs r w
+    intro s why h
+    simp only [checkSeq] at h
+    exact absurd h (by simp)
+  case case2 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro s why h
+    simp only [checkSeq, hσ, htm] at h
+    exact absurd h (by simp)
+  case case3 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro s why h
+    simp only [checkSeq, hσ, htm] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case4 =>
+    rename_i sigs r w tail hσ
+    intro s why h
+    simp only [checkSeq, hσ] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case5 =>
+    rename_i sigs r w t e rest hσ
+    intro s why h
+    simp only [checkSeq, hσ] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case6 =>
+    rename_i sigs r w t e rest ts σ' hσ ih2 ih1
+    intro s why h
+    simp only [checkSeq, hσ] at h
+    obtain hinit | hwit := foldl_mergeTC_reject_elim ts vacOk s why h
+    · obtain ⟨s', w', hinit⟩ := hinit
+      exact absurd hinit (by simp [vacOk])
+    · obtain ⟨a, ha, hJa⟩ := hwit
+      cases a with
+      | isValue bv =>
+          cases bv with
+          | boolean b =>
+              cases b with
+              | true =>
+                  have hk : ifuel (Instr.kIte t e) = sfuel t + sfuel e + 2 := rfl
+                  exact Nat.le_trans (ih2 s why hJa)
+                    (Nat.le_trans (sfuel_append t rest)
+                      (by rw [sfuel_cons, hk]; omega))
+              | false =>
+                  have hk : ifuel (Instr.kIte t e) = sfuel t + sfuel e + 2 := rfl
+                  exact Nat.le_trans (ih1 s why hJa)
+                    (Nat.le_trans (sfuel_append e rest)
+                      (by rw [sfuel_cons, hk]; omega))
+          | undefined | null | number _ | str _ | obj _
+          | listV _ | descV _ | compl _ _ =>
+              injection hJa with h1 h2
+              rw [← h1]
+              simp [ifuel, sfuel]
+      | complN p =>
+          injection hJa with h1 h2
+          rw [← h1]
+          simp [ifuel, sfuel]
+      | complT =>
+          injection hJa with h1 h2
+          rw [← h1]
+          simp [ifuel, sfuel]
+      | anyValue cc =>
+          cases cc with
+          | bool =>
+              obtain hl | hr := mergeTC_reject_elim hJa
+              · have hk : ifuel (Instr.kIte t e) = sfuel t + sfuel e + 2 := rfl
+                exact Nat.le_trans (ih2 s why hl)
+                  (Nat.le_trans (sfuel_append t rest)
+                    (by rw [sfuel_cons, hk]; omega))
+              · have hk : ifuel (Instr.kIte t e) = sfuel t + sfuel e + 2 := rfl
+                exact Nat.le_trans (ih1 s why hr)
+                  (Nat.le_trans (sfuel_append e rest)
+                    (by rw [sfuel_cons, hk]; omega))
+          | undef | null | num | str | list | obj _ | desc =>
+              injection hJa with h1 h2
+              rw [← h1]
+              simp [ifuel, sfuel]
+      | desc fs =>
+          injection hJa with h1 h2
+          rw [← h1]
+          simp [ifuel, sfuel]
+      | notPresent =>
+          injection hJa with h1 h2
+          rw [← h1]
+          simp [ifuel, sfuel]
   all_goals sorry
 
 set_option maxHeartbeats 4000000 in
