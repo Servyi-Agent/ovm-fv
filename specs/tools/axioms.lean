@@ -171,6 +171,7 @@ import Metalanguage.LoopFuel
 #print axioms checkRepeatTestAux_resCongr
 #print axioms boolBranchTC_resCongr
 #print axioms checkSeq_resCongr
+#print axioms join_round_closed
 #print axioms split1_congr
 #print axioms envStable_lookup_eq
 #print axioms envLe_of_lookup_eq
