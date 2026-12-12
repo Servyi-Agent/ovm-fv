@@ -11433,6 +11433,66 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
         Nat.succ_le_succ (Nat.zero_le (efuel (Expr.isThrowC (Expr.nv x))))
       have hk2 : ifuel (Instr.kTestVar x Prim.pIsThrowC) = 1 := rfl
       rw [sfuel_cons, sfuel_cons]; omega)
+  case case22 =>
+    rename_i sigs r w x rest ih
+    intro s why h
+    rw [checkSeq] at h
+    exact Nat.le_trans (ih s why h) (by
+      have hk : 1 ≤ ifuel (Instr.kEval (Expr.isCompletion (Expr.nv x))) :=
+        Nat.succ_le_succ (Nat.zero_le (efuel (Expr.isCompletion (Expr.nv x))))
+      have hk2 : ifuel (Instr.kTestVar x Prim.pIsCompletion) = 1 := rfl
+      rw [sfuel_cons, sfuel_cons]; omega)
+  case case23 =>
+    rename_i sigs r w ty x rest ih
+    intro s why h
+    rw [checkSeq] at h
+    exact Nat.le_trans (ih s why h) (by
+      have hk : 1 ≤ ifuel (Instr.kEval (Expr.isType ty (Expr.nv x))) :=
+        Nat.succ_le_succ (Nat.zero_le (efuel (Expr.isType ty (Expr.nv x))))
+      have hk2 : ifuel (Instr.kTestVar x (Prim.pIsType ty)) = 1 := rfl
+      rw [sfuel_cons, sfuel_cons]; omega)
+  case case24 =>
+    rename_i sigs r w nm x rest ih
+    intro s why h
+    rw [checkSeq] at h
+    exact Nat.le_trans (ih s why h) (by
+      have hk : 1 ≤ ifuel (Instr.kEval (Expr.hasField nm (Expr.nv x))) :=
+        Nat.succ_le_succ (Nat.zero_le (efuel (Expr.hasField nm (Expr.nv x))))
+      have hk2 : ifuel (Instr.kTestVar x (Prim.pHasField nm)) = 1 := rfl
+      rw [sfuel_cons, sfuel_cons]; omega)
+  case case25 =>
+    rename_i sigs r w b f x rest hguard ih
+    intro s why h
+    rw [checkSeq, if_pos hguard] at h
+    exact Nat.le_trans (ih s why h) (by
+      have hk : 1 ≤ ifuel (Instr.kEval
+          (Expr.isBoolVal b (Expr.call f [Expr.nv x]))) :=
+        Nat.succ_le_succ (Nat.zero_le (efuel
+          (Expr.isBoolVal b (Expr.call f [Expr.nv x]))))
+      have hk2 : ifuel (Instr.kTestVar x (Prim.pPred f b)) = 1 := rfl
+      rw [sfuel_cons, sfuel_cons]; omega)
+  case case26 =>
+    rename_i hnot hnone
+    intro s why h
+    rw [checkSeq, if_neg hnot, hnone] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case27 =>
+    rename_i sigs r w b f x rest hnot S hsome ih
+    intro s why h
+    rw [checkSeq, if_neg hnot, hsome] at h
+    dsimp only at h
+    -- markThrow passes a reject through unchanged
+    cases hres : checkSeq sigs r
+        { w with σ := normalizeTy w.η S :: w.σ } rest with
+    | reject s1 w1 =>
+        simp only [markThrow, hres] at h
+        injection h with h1 h2
+        exact Nat.le_trans (h1 ▸ ih s1 w1 hres) (Nat.le_add_left _ _)
+    | flows f =>
+        simp only [markThrow, hres] at h
+        exact absurd h (by simp)
   all_goals sorry
 
 set_option maxHeartbeats 4000000 in
