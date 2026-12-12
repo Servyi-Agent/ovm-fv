@@ -705,12 +705,15 @@ theorem joinRound_no_late_new' (η : HeapCallableTy) (sigs : SigTable)
       LATER occurrences (`if rest.contains a then rest else
       a :: rest`), so a redundant re-arrival REORDERS the binding:
       with cur = [c, x] and gen = [c] (no new atoms!),
-      eraseDups (cur ++ gen) = [x, c] ≠ cur. The reorder settles
-      in one further round (the gen's atoms are then already in
-      the tail), so the stabilization bound becomes |writes| + 2
-      — still far under the design fuel. The conversion proof
-      needs that reorder-convergence lemma, not a naive append
-      absorption. -/
+      eraseDups (cur ++ gen) = [x, c] ≠ cur. When the next round
+      draws the SAME gen the reorder settles in one further round
+      (the gen atoms are then already in the tail); when the gen
+      is re-derived at the reordered world, the order analysis of
+      the new gen is part of the sourcing obligation (the
+      unwritten-path falls carry the current binding, so the
+      order is carried too — the convergence lemma to prove). The
+      stabilization bound becomes |writes| + 2 in the same-gen
+      case, still far under the design fuel. -/
 
 /-- Atom-set preservation of the redundant append (the set-level
     half of the envStable conversion). -/
