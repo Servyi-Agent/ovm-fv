@@ -1105,6 +1105,46 @@ theorem joinBinding_out_fst (η : HeapCallableTy) (Γ : TyEnv)
   injection h with hp
   exact (congrArg Prod.fst hp).symm
 
+/-- The unbound | bound join type: EVERY variable gets a pair —
+    joinBinding is always some (notPresent is the unbound
+    witness). This is what makes the join's coverage structural:
+    a pair's existence no longer depends on the falls. -/
+theorem joinBinding_always (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
+    (x : «String») :
+    ∃ binding, joinBinding η Γ falls x = some (x, binding) := by
+  exact ⟨_, rfl⟩
+
+/-- The unbound witness heads a covered binding pair. -/
+theorem tyCov_cons_head {η : HeapCallableTy} {a : VTy} {L' L : Ty}
+    (h : tyCov η L' L) (ha : atomCov η a a) :
+    tyCov η (a :: L') (a :: L) := by
+  intro a' hmem
+  rcases List.mem_cons.mp hmem with heq | htl
+  · refine ⟨a, List.mem_cons_self .., ?_⟩
+    rw [heq]
+    exact ha
+  · obtain ⟨b, hb, hbc⟩ := h a' htl
+    exact ⟨b, List.mem_cons.mpr (Or.inr hb), hbc⟩
+
+/-- The current binding's coverage under the Option.getD reading. -/
+theorem envCov_getD_cov {η : HeapCallableTy} {Γ' Γ : TyEnv}
+    (hΓ : envCov η Γ' Γ) (x : «String») :
+    tyCov η ((tyLookup Γ' x).getD []) ((tyLookup Γ x).getD []) := by
+  intro a' ha'
+  cases hΓ'l : tyLookup Γ' x with
+  | none => rw [hΓ'l] at ha'; exact absurd ha' (by simp)
+  | some b' =>
+      rw [hΓ'l] at ha'
+      obtain ⟨b, hb, hbc⟩ := hΓ x b' hΓ'l
+      obtain ⟨a, ha, hac⟩ := hbc a' ha'
+      refine ⟨a, ?_, hac⟩
+      cases hΓl : tyLookup Γ x with
+      | none => rw [hΓl] at hb; exact absurd hb (by simp)
+      | some b₂ =>
+          have hb₂ : b₂ = b := Option.some.inj (hΓl.symm.trans hb)
+          rw [hb₂]
+          exact ha
+
 /-- THE JOIN COVARIANCE (envCov): under coverage of the starting
     environments and of the falls, the refined join's bindings
     are covered by the coarse join's — the envCov half of the
@@ -1114,7 +1154,61 @@ theorem loopJoinEnv_envCov {η : HeapCallableTy} {Γ' Γ : TyEnv}
     (hΓ : envCov η Γ' Γ)
     (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ) :
     envCov η (loopJoinEnv η Γ' falls' xs) (loopJoinEnv η Γ falls xs) := by
-  sorry
+  intro x t' hlook
+  rw [loopJoinEnv_eq, tyLookup_append] at hlook
+  rw [loopJoinEnv_eq, tyLookup_append]
+  cases hJ' : tyLookup (xs.filterMap (joinBinding η Γ' falls')) x with
+  | none =>
+      -- no refined pair: x ∉ xs, so no coarse pair either — both
+      -- joins fall back to the input environments
+      rw [hJ'] at hlook
+      cases hΓ' : tyLookup Γ' x with
+      | none => rw [hΓ'] at hlook; exact absurd hlook (by simp)
+      | some b' =>
+          rw [hΓ'] at hlook
+          have hb't' : b' = t' := Option.some.inj hlook
+          subst hb't'
+          obtain ⟨b, hb, hbc⟩ := hΓ x b' hΓ'
+          cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+          | none =>
+              exact ⟨b, hb, hbc⟩
+          | some t =>
+              -- impossible: a coarse pair forces x ∈ xs, and then
+              -- the refined join has a pair too
+              have hpair : (x, t) ∈ xs.filterMap (joinBinding η Γ falls) :=
+                tyLookup_some_mem _ x t hJ
+              have hxmem : x ∈ xs := joinBinding_name η Γ falls xs (x, t) hpair
+              obtain ⟨binding', hsome'⟩ := joinBinding_always η Γ' falls' x
+              exact absurd hJ' (tyLookup_mem_some _ x binding'
+                (List.mem_filterMap.mpr ⟨x, hxmem, hsome'⟩))
+  | some t₁' =>
+      rw [hJ'] at hlook
+      have hlook2 : some t₁' = some t' := hlook
+      have ht₁'t' : t₁' = t' := Option.some.inj hlook2
+      subst ht₁'t'
+      have hpair' : (x, t₁') ∈ xs.filterMap (joinBinding η Γ' falls') :=
+        tyLookup_some_mem _ x t₁' hJ'
+      have hxmem : x ∈ xs := joinBinding_name η Γ' falls' xs (x, t₁') hpair'
+      -- the coarse pair exists directly: joinBinding is ALWAYS some
+      obtain ⟨binding, hsomeC⟩ := joinBinding_always η Γ falls x
+      cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+      | none =>
+          exact absurd hJ (tyLookup_mem_some _ x binding
+            (List.mem_filterMap.mpr ⟨x, hxmem, hsomeC⟩))
+      | some t =>
+          refine ⟨t, ?_, ?_⟩
+          · rfl
+          · have ht := joinBinding_shape' η Γ falls xs x t
+              (tyLookup_some_mem _ x t hJ)
+            have hshape' := joinBinding_shape' η Γ' falls' xs x t₁' hpair'
+            rw [ht, hshape']
+            -- notPresent :: (cur ++ gen): the unbound witness covers
+            -- itself; the cur side routes through the input envCov;
+            -- the gen side through the falls coverage
+            exact tyCov_eraseDups (tyCov_cons_head
+              (tyCov_append (envCov_getD_cov hΓ x)
+                (genTy_cov (flatten_cov (falls_bindings_cov x hcov))))
+              (atomCov_refl η VTy.notPresent))
 
 /-- Coverage implies refinement on the atom grid. -/
 theorem tyCov_tyle {η : HeapCallableTy} {t' t : Ty}
@@ -1167,6 +1261,39 @@ theorem genTy_tyle {η : HeapCallableTy} {t' t : Ty} (h : tyCov η t' t) :
     tyLe (generalizeTy η t') (generalizeTy η t) :=
   tyCov_tyle (genTy_cov h)
 
+/-- The unbound witness heads a refined binding pair. -/
+theorem tyLe_cons_head {a : VTy} {L' L : Ty}
+    (h : tyLe L' L) :
+    tyLe (a :: L') (a :: L) := by
+  rw [tyLe, tmoves_true_iff]
+  intro a' hmem
+  rcases List.mem_cons.mp hmem with heq | htl
+  · refine ⟨a, List.mem_cons_self .., ?_⟩
+    rw [heq]
+    exact tmovesV_refl a
+  · obtain ⟨b, hb, hbc⟩ := (tmoves_true_iff.mp h) a' htl
+    exact ⟨b, List.mem_cons.mpr (Or.inr hb), hbc⟩
+
+/-- The empty binding refines below anything. -/
+theorem tyLe_nil (u : Ty) : tyLe [] u := by
+  show tmoves [] u = Bool.true
+  rfl
+
+/-- The current binding's refinement under the Option.getD reading. -/
+theorem envCov_getD_tyle {η : HeapCallableTy} {Γ' Γ : TyEnv}
+    (hΓ : envCov η Γ' Γ) (x : «String») :
+    tyLe ((tyLookup Γ' x).getD []) ((tyLookup Γ x).getD []) := by
+  cases hΓ'l : tyLookup Γ' x with
+  | none => exact tyLe_nil _
+  | some b' =>
+      obtain ⟨b, hb, hbc⟩ := hΓ x b' hΓ'l
+      cases hΓl : tyLookup Γ x with
+      | none => rw [hΓl] at hb; exact absurd hb (by simp)
+      | some b₂ =>
+          have hb₂ : b₂ = b := Option.some.inj (hΓl.symm.trans hb)
+          rw [hb₂]
+          exact tyCov_tyle hbc
+
 /-- THE JOIN'S REFINEMENT (the envLe second component): under
     coverage of the environments and the falls, every refined
     join binding refines below a coarse join binding. -/
@@ -1177,7 +1304,60 @@ theorem loopJoinEnv_envLe_le {η : HeapCallableTy} {Γ' Γ : TyEnv}
     ∀ (x : «String») (t' : Ty),
       tyLookup (loopJoinEnv η Γ' falls' xs) x = some t' →
       ∃ t, tyLookup (loopJoinEnv η Γ falls xs) x = some t ∧ tyLe t' t := by
-  sorry
+  intro x t' hlook
+  rw [loopJoinEnv_eq, tyLookup_append] at hlook
+  rw [loopJoinEnv_eq, tyLookup_append]
+  cases hJ' : tyLookup (xs.filterMap (joinBinding η Γ' falls')) x with
+  | none =>
+      -- no refined pair: x ∉ xs, so no coarse pair either — both
+      -- joins fall back to the input environments
+      rw [hJ'] at hlook
+      cases hΓ' : tyLookup Γ' x with
+      | none => rw [hΓ'] at hlook; exact absurd hlook (by simp)
+      | some b' =>
+          rw [hΓ'] at hlook
+          have hb't' : b' = t' := Option.some.inj hlook
+          subst hb't'
+          obtain ⟨b, hb, hbc⟩ := hΓ x b' hΓ'
+          cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+          | none =>
+              exact ⟨b, hb, tyCov_tyle hbc⟩
+          | some t =>
+              -- impossible: a coarse pair forces x ∈ xs, and then
+              -- the refined join has a pair too
+              have hpair : (x, t) ∈ xs.filterMap (joinBinding η Γ falls) :=
+                tyLookup_some_mem _ x t hJ
+              have hxmem : x ∈ xs := joinBinding_name η Γ falls xs (x, t) hpair
+              obtain ⟨binding', hsome'⟩ := joinBinding_always η Γ' falls' x
+              exact absurd hJ' (tyLookup_mem_some _ x binding'
+                (List.mem_filterMap.mpr ⟨x, hxmem, hsome'⟩))
+  | some t₁' =>
+      rw [hJ'] at hlook
+      have hlook2 : some t₁' = some t' := hlook
+      have ht₁'t' : t₁' = t' := Option.some.inj hlook2
+      subst ht₁'t'
+      have hpair' : (x, t₁') ∈ xs.filterMap (joinBinding η Γ' falls') :=
+        tyLookup_some_mem _ x t₁' hJ'
+      have hxmem : x ∈ xs := joinBinding_name η Γ' falls' xs (x, t₁') hpair'
+      -- the coarse pair exists directly: joinBinding is ALWAYS some
+      obtain ⟨binding, hsomeC⟩ := joinBinding_always η Γ falls x
+      cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+      | none =>
+          exact absurd hJ (tyLookup_mem_some _ x binding
+            (List.mem_filterMap.mpr ⟨x, hxmem, hsomeC⟩))
+      | some t =>
+          refine ⟨t, ?_, ?_⟩
+          · rfl
+          · have ht := joinBinding_shape' η Γ falls xs x t
+              (tyLookup_some_mem _ x t hJ)
+            have hshape' := joinBinding_shape' η Γ' falls' xs x t₁' hpair'
+            rw [ht, hshape']
+            -- notPresent :: (cur ++ gen): the head moves to itself;
+            -- the cur side through the input coverage; the gen side
+            -- through the falls coverage
+            exact tyLe_eraseDups (tyLe_cons_head
+              (tyLe_append (envCov_getD_tyle hΓ x)
+                (genTy_tyle (flatten_cov (falls_bindings_cov x hcov)))))
 
 /-- The per-var binding-collection preservation (the body-level
     sourcing obligation's ts half, stated as a hypothesis). -/
@@ -1207,7 +1387,12 @@ theorem join_pair_cover {η : HeapCallableTy} {Γ' Γ : TyEnv}
     (hxmem : x ∈ xs)
     (hsome' : joinBinding η Γ' falls' x = some (x, binding')) :
     ∃ binding, joinBinding η Γ falls x = some (x, binding) := by
-  sorry
+  -- the unbound | bound join type: joinBinding is ALWAYS some, so
+  -- the coarse pair exists unconditionally — the coverage chain
+  -- (the refined fall binds x, its cover binds x too) is no longer
+  -- needed for the pair's EXISTENCE (it still drives the binding's
+  -- coverage in loopJoinEnv_envCov)
+  exact ⟨_, rfl⟩
 
 /-- A coarse pair plus the ts-preservation forces the refined
     join to have a pair for x. -/
@@ -1219,7 +1404,23 @@ theorem join_pair_preserved {η : HeapCallableTy} {Γ' Γ : TyEnv}
     (hts : TsPreserved falls' falls xs)
     (hsome : joinBinding η Γ falls x = some (x, binding)) :
     ∃ binding', joinBinding η Γ' falls' x = some (x, binding') := by
-  sorry
+  -- same: the refined pair exists unconditionally — the ts
+  -- preservation hypothesis is no longer needed for the pair's
+  -- existence (the gen-side nonemptiness of the BINDING is now
+  -- structural: notPresent is always in it)
+  exact ⟨_, rfl⟩
+
+/-- Option membership reads as an equation. -/
+theorem mem_option_eq {a : Ty} : ∀ {o : Option Ty}, a ∈ o → o = some a := by
+  intro o h
+  cases o with
+  | none => exact absurd h (by simp)
+  | some b => cases h; rfl
+
+/-- An equation gives Option membership. -/
+theorem mem_option_of_eq {a : Ty} {o : Option Ty} (h : o = some a) : a ∈ o := by
+  rw [h]
+  rfl
 
 /-- THE JOIN envLe, components 1 and 2: under the input envLe +
     envCov, the falls coverage, and the per-var ts-preservation,
@@ -1241,19 +1442,52 @@ theorem loopJoinEnv_envLe {η : HeapCallableTy} {Γ' Γ : TyEnv}
           = (tyLookup (loopJoinEnv η Γ falls xs) x).isSome)
     ∧ (∀ (x : «String»), ∀ t' ∈ tyLookup (loopJoinEnv η Γ' falls' xs) x,
         ∃ t ∈ tyLookup (loopJoinEnv η Γ falls xs) x, tyLe t' t) := by
-  sorry
-
-/-- Option membership reads as an equation. -/
-theorem mem_option_eq {a : Ty} : ∀ {o : Option Ty}, a ∈ o → o = some a := by
-  intro o h
-  cases o with
-  | none => exact absurd h (by simp)
-  | some b => cases h; rfl
-
-/-- An equation gives Option membership. -/
-theorem mem_option_of_eq {a : Ty} {o : Option Ty} (h : o = some a) : a ∈ o := by
-  rw [h]
-  rfl
+  refine ⟨?_, ?_⟩
+  · -- component 1: the pair exists on one side iff on the other
+    -- (both are x ∈ xs, and joinBinding is always some)
+    intro x
+    cases hJ' : tyLookup (xs.filterMap (joinBinding η Γ' falls')) x with
+    | none =>
+        -- x ∉ xs: no coarse pair either — both fall back
+        cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+        | none =>
+            have h1 : tyLookup (loopJoinEnv η Γ' falls' xs) x = tyLookup Γ' x := by
+              rw [loopJoinEnv_eq, tyLookup_append, hJ']
+              rfl
+            have h2 : tyLookup (loopJoinEnv η Γ falls xs) x = tyLookup Γ x := by
+              rw [loopJoinEnv_eq, tyLookup_append, hJ]
+              rfl
+            rw [h1, h2]
+            exact hle.1 x
+        | some t =>
+            -- impossible: a coarse pair forces x ∈ xs, and then the
+            -- refined join has a pair too
+            have hpair : (x, t) ∈ xs.filterMap (joinBinding η Γ falls) :=
+              tyLookup_some_mem _ x t hJ
+            have hxmem : x ∈ xs := joinBinding_name η Γ falls xs (x, t) hpair
+            obtain ⟨binding', hsome'⟩ := joinBinding_always η Γ' falls' x
+            exact absurd hJ' (tyLookup_mem_some _ x binding'
+              (List.mem_filterMap.mpr ⟨x, hxmem, hsome'⟩))
+    | some t₁' =>
+        -- x ∈ xs: both pairs answer
+        have hpair' : (x, t₁') ∈ xs.filterMap (joinBinding η Γ' falls') :=
+          tyLookup_some_mem _ x t₁' hJ'
+        have hxmem : x ∈ xs := joinBinding_name η Γ' falls' xs (x, t₁') hpair'
+        obtain ⟨binding, hsomeC⟩ := joinBinding_always η Γ falls x
+        have hc : tyLookup (xs.filterMap (joinBinding η Γ falls)) x ≠ none :=
+          tyLookup_mem_some _ x binding
+            (List.mem_filterMap.mpr ⟨x, hxmem, hsomeC⟩)
+        rw [loopJoinEnv_eq, tyLookup_append, loopJoinEnv_eq, tyLookup_append,
+            hJ']
+        cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+        | none => exact absurd hJ hc
+        | some t => rfl
+  · -- component 2: the envLe_le wrapper at the Option membership
+    intro x t' ht'
+    obtain ⟨t, hlook, hle'⟩ :=
+      loopJoinEnv_envLe_le (Γ' := Γ') (Γ := Γ) (falls' := falls') (falls := falls)
+        (xs := xs) hcovΓ hcov x t' (mem_option_eq ht')
+    exact ⟨t, mem_option_of_eq hlook, hle'⟩
 
 /-- A nonempty gen forces a nonempty collection. -/
 theorem genTy_nonempty_ts {η : HeapCallableTy} {ts : List Ty}
@@ -1420,19 +1654,28 @@ theorem loopJoinEnv_envLeR {η : HeapCallableTy} {Γ' Γ : TyEnv}
 
 /-- The join's full relaxed worldLe: the per-round step as a world
     relation (needs the falls' coverage at the worldLe level).
-    NOTE (unbound | bound join): with the notPresent join type the
-    FULL envLe holds at every round (the round-1 transient is gone
-    — empirically verified), so this relaxed layer is likely
-    OBSOLETE: upgrade to worldLe + the full envLe instead. The
-    named sorry covers the body (broken at the eta mismatch since
-    765cab1; kept for the statement's shape). -/
+    NOTE: the statement is now PROVEN, with the eta mismatch fixed
+    (it was introduced broken at 765cab1): the join's eta is pinned
+    by an explicit equation, and the falls' coverage is taken at
+    the envCov level (the falls share the world's eta in the
+    intended usage — they come from checkSeq of the same world).
+    With the notPresent join the full envLe holds at every round,
+    so the relaxed layer is likely superseded by worldLe + full
+    envLe — but this form is proven as-is. -/
 theorem loopJoin_worldLeR {η : HeapCallableTy} {w' w : World}
     {falls' falls : Worlds} {xs : List «String»}
     (hw : worldLeR w' w)
-    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, worldLe v' u) :
+    (hη : w'.η = η)
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ) :
     worldLeR { w' with Γ := loopJoinEnv η w'.Γ falls' xs }
             { w with Γ := loopJoinEnv η w.Γ falls xs } := by
-  sorry
+  obtain ⟨hηw, hΓ, hσ, hcovΓ, hcovσ⟩ := hw
+  refine ⟨hηw, ?_, hσ, ?_, hcovσ⟩
+  · exact loopJoinEnv_envLeR (η := η) (xs := xs) (hη ▸ hcovΓ) hcov
+  · show envCov w'.η (loopJoinEnv η w'.Γ falls' xs)
+        (loopJoinEnv η w.Γ falls xs)
+    rw [hη]
+    exact loopJoinEnv_envCov (Γ' := w'.Γ) (Γ := w.Γ) (hη ▸ hcovΓ) hcov
 
 /-- The fixed-point iteration's relaxed covariance: the compositional
     statement. hbody/hrest are the body-level obligations (the
