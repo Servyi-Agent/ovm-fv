@@ -14892,7 +14892,60 @@ theorem loopJoinEnv_congr_falls {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
     (hfs : fallsCongr fs1 fs2) :
     ∀ (x : «String»), tyLookup (loopJoinEnv η Γ1 fs1 xs) x
       = tyLookup (loopJoinEnv η Γ2 fs2 xs) x := by
-  sorry
+  have hcoll : ∀ (y : «String»), (List.flatMap (fun u =>
+      match tyLookup u.Γ y with
+      | some t => [t]
+      | none => []) fs1) =
+    (List.flatMap (fun u =>
+      match tyLookup u.Γ y with
+      | some t => [t]
+      | none => []) fs2) :=
+    fun y => fallsCongr_collects hfs y
+  intro x
+  unfold loopJoinEnv
+  induction xs with
+  | nil => simp only; exact hΓ x
+  | cons y ys ih =>
+      have hbind : (VTy.notPresent :: (tyLookup Γ1 y).getD [] ++
+          generalizeTy η ((List.flatMap (fun u =>
+            match tyLookup u.Γ y with
+            | some t => [t]
+            | none => []) fs1).flatten)) =
+        (VTy.notPresent :: (tyLookup Γ2 y).getD [] ++
+          generalizeTy η ((List.flatMap (fun u =>
+            match tyLookup u.Γ y with
+            | some t => [t]
+            | none => []) fs2).flatten)) := by
+        rw [hΓ y, hcoll y]
+      simp only [List.filterMap, List.cons_append]
+      show tyLookup ((y, eraseDups (VTy.notPresent :: (tyLookup Γ1 y).getD [] ++
+            generalizeTy η ((List.flatMap (fun u =>
+              match tyLookup u.Γ y with
+              | some t => [t]
+              | none => []) fs1).flatten)))
+            :: (ys.filterMap (fun y =>
+                some (y, eraseDups (VTy.notPresent :: (tyLookup Γ1 y).getD [] ++
+                  generalizeTy η ((List.flatMap (fun u =>
+                    match tyLookup u.Γ y with
+                    | some t => [t]
+                    | none => []) fs1).flatten))))) ++ Γ1) x
+          = tyLookup ((y, eraseDups (VTy.notPresent :: (tyLookup Γ2 y).getD [] ++
+            generalizeTy η ((List.flatMap (fun u =>
+              match tyLookup u.Γ y with
+              | some t => [t]
+              | none => []) fs2).flatten)))
+            :: (ys.filterMap (fun y =>
+                some (y, eraseDups (VTy.notPresent :: (tyLookup Γ2 y).getD [] ++
+                  generalizeTy η ((List.flatMap (fun u =>
+                    match tyLookup u.Γ y with
+                    | some t => [t]
+                    | none => []) fs2).flatten))))) ++ Γ2) x
+      rw [hbind]
+      show (if y == x then some _ else tyLookup (_ ++ Γ1) x)
+         = (if y == x then some _ else tyLookup (_ ++ Γ2) x)
+      cases hyx : y == x with
+      | true => rfl
+      | false => exact ih
 
 /-- The join worlds are congruent: same eta/sigma, the joins
     lookup-agree (the falls-varying join congruence). -/
