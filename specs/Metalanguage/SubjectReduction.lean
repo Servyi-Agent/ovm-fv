@@ -13348,3 +13348,491 @@ theorem SR_kIMeth_badArity (sigs : SigTable) (reg : AOReg)
             hpre.2.2.2.1.1
           rw [frameTyped_kIMeth_badArity har] at h1
           exact h1.elim
+
+/- ## Proof layer XXIII: the falls' eta preservation.
+
+    Every world the checker produces shares the input world's eta —
+    the checker NEVER touches eta (all world updates are Gamma/sigma
+    only; step1's worlds come out of step1_eta itself). This is the
+    body-level fact the loop-iteration covariance needs (the falls'
+    envCov cast to the join's eta — LoopFuel's BodyEtaPreserved). -/
+
+/-- The fall worlds of a verdict. -/
+def fallsOf : TCResult → Worlds
+  | .flows fb => fb.falls
+  | _ => []
+
+/-- mergeTC preserves the falls' eta. -/
+theorem mergeTC_falls_eta {X : HeapCallableTy} (a b : TCResult)
+    (ha : ∀ v ∈ fallsOf a, v.η = X) (hb : ∀ v ∈ fallsOf b, v.η = X) :
+    ∀ v ∈ fallsOf (mergeTC a b), v.η = X := by
+  cases a with
+  | reject s why => intro v hv; exact absurd hv (by simp [fallsOf, mergeTC])
+  | flows fa =>
+      cases b with
+      | reject s why => intro v hv; exact absurd hv (by simp [fallsOf, mergeTC])
+      | flows fb =>
+          intro v hv
+          simp only [mergeTC, fallsOf] at hv
+          rcases List.mem_append.mp hv with h | h
+          · exact ha v h
+          · exact hb v h
+
+/-- The fork-fold preserves the falls' eta. -/
+theorem foldl_mergeTC_falls_eta {X : HeapCallableTy} {α : Type}
+    (ws : List α) (f : α → TCResult) (seed : TCResult)
+    (hseed : ∀ v ∈ fallsOf seed, v.η = X)
+    (hf : ∀ a ∈ ws, ∀ v ∈ fallsOf (f a), v.η = X) :
+    ∀ v ∈ fallsOf (ws.foldl (fun acc a => mergeTC acc (f a)) seed), v.η = X := by
+  induction ws generalizing seed with
+  | nil => intro v hv; exact hseed v hv
+  | cons a ws' ih =>
+      intro v hv
+      refine ih (mergeTC seed (f a)) ?_ ?_ v hv
+      · exact mergeTC_falls_eta seed (f a) hseed (hf a (List.mem_cons_self ..))
+      · intro b hb
+        exact hf b (List.mem_cons.mpr (Or.inr hb))
+
+/-- forkTC preserves the falls' eta (the seeded fold; the empty fork
+    rejects — vacuous). -/
+theorem forkTC_falls_eta {X : HeapCallableTy} (site : Instr) (ws : Worlds)
+    (k : World → TCResult)
+    (hw : ∀ u ∈ ws, u.η = X)
+    (hk : ∀ u ∈ ws, ∀ v ∈ fallsOf (k u), v.η = X) :
+    ∀ v ∈ fallsOf (forkTC site ws k), v.η = X := by
+  cases ws with
+  | nil => intro v hv; exact absurd hv (by simp [fallsOf, forkTC])
+  | cons u ws' =>
+      intro v hv
+      have := foldl_mergeTC_falls_eta (u :: ws') (fun u' => k u') noFlows
+        (by intro v hv; exact absurd hv (by simp [fallsOf, noFlows]))
+        (fun a ha => by
+          rcases List.mem_cons.mp ha with h | h
+          · subst h; exact hk a (List.mem_cons_self ..)
+          · exact hk a (List.mem_cons.mpr (Or.inr h))) v hv
+      exact this
+
+/-- step1's worlds share the input world's eta — via step1_eta
+    itself (etaSwap w.eta w = w by structure eta, so the mapped
+    membership forces each world to be an etaSwap at w.eta). -/
+theorem step1_worlds_eta (sigs : SigTable) (i : Instr) (w : World) :
+    ∀ u ∈ (step1 sigs i w).getD [], u.η = w.η := by
+  intro u hu
+  have hmap : (step1 sigs i (etaSwap w.η w)) =
+      (step1 sigs i w).map (List.map (etaSwap w.η)) := step1_eta sigs i w.η w
+  have hw : etaSwap w.η w = w := by
+    unfold etaSwap
+    cases w with
+    | mk eta Γ σ => rfl
+  rw [hw] at hmap
+  cases hstep : step1 sigs i w with
+  | none =>
+      rw [hstep] at hu
+      exact absurd hu (by simp)
+  | some ws =>
+      rw [hstep] at hmap hu
+      have hws : ws = List.map (etaSwap w.η) ws :=
+        Option.some.inj (hmap : some ws = some (List.map (etaSwap w.η) ws))
+      have hu' : u ∈ List.map (etaSwap w.η) ws := hws ▸ hu
+      rcases List.mem_map.mp hu' with ⟨u₀, _, huu⟩
+      rw [← huu]
+      rfl
+
+/-- split1's worlds share the input world's eta. -/
+theorem split1_worlds_eta (x : «String») (T : Ty) (w : World) :
+    ∀ u ∈ split1 x T w, u.η = w.η := by
+  intro u hu
+  unfold split1 at hu
+  cases hl : tyLookup w.Γ x with
+  | none => rw [hl] at hu; exact absurd hu (by simp)
+  | some S =>
+      rw [hl] at hu
+      rcases List.mem_append.mp hu with h | h
+      · cases hm : meetTy S T with
+        | nil => rw [hm] at h; exact absurd h (by simp)
+        | cons a as =>
+            rw [hm] at h
+            rcases List.mem_cons.mp h with heq | htl
+            · subst heq; rfl
+            · exact absurd htl (by simp)
+      · cases hm : removeTy S T with
+        | nil => rw [hm] at h; exact absurd h (by simp)
+        | cons a as =>
+            rw [hm] at h
+            rcases List.mem_cons.mp h with heq | htl
+            · subst heq; rfl
+            · exact absurd htl (by simp)
+
+/-- splitP1's worlds share the input world's eta. -/
+theorem splitP1_worlds_eta (x : «String») (dec : VTy → Bool) (w : World) :
+    ∀ u ∈ splitP1 x dec w, u.η = w.η := by
+  intro u hu
+  unfold splitP1 at hu
+  cases hl : tyLookup w.Γ x with
+  | none => rw [hl] at hu; exact absurd hu (by simp)
+  | some S =>
+      rw [hl] at hu
+      rcases List.mem_flatMap.mp hu with ⟨a, _, hmem⟩
+      simp only [splitP1At] at hmem
+      rcases List.mem_cons.mp hmem with heq | htl
+      · subst heq; rfl
+      · exact absurd htl (by simp)
+
+/-- splitP1Und's worlds share the input world's eta. -/
+theorem splitP1Und_worlds_eta (x : «String») (b : Bool) (dec : VTy → Bool)
+    (w : World) : ∀ u ∈ splitP1Und x b dec w, u.η = w.η := by
+  intro u hu
+  unfold splitP1Und at hu
+  cases hl : tyLookup w.Γ x with
+  | none => rw [hl] at hu; exact absurd hu (by simp)
+  | some S =>
+      rw [hl] at hu
+      rcases List.mem_flatMap.mp hu with ⟨a, _, hmem⟩
+      cases a with
+      | anyValue c =>
+          cases c with
+          | desc =>
+              simp only [] at hmem
+              rcases List.mem_cons.mp hmem with heq | htl
+              · subst heq; rfl
+              · rcases List.mem_singleton.mp htl with rfl; rfl
+          | _ =>
+              simp only [splitP1At] at hmem
+              rcases List.mem_cons.mp hmem with heq | htl
+              · subst heq; rfl
+              · exact absurd htl (by simp)
+      | isValue _ | complN _ | complT | desc _ | notPresent =>
+          simp only [splitP1At] at hmem
+          rcases List.mem_cons.mp hmem with heq | htl
+          · subst heq; rfl
+          · exact absurd htl (by simp)
+
+/-- markThrow preserves the falls' eta. -/
+theorem markThrow_falls_eta {X : HeapCallableTy} (sigs : SigTable) (ex : Expr)
+    (res : TCResult) (h : ∀ v ∈ fallsOf res, v.η = X) :
+    ∀ v ∈ fallsOf (markThrow sigs ex res), v.η = X := by
+  unfold markThrow
+  cases res with
+  | reject s why => intro v hv; exact absurd hv (by simp [fallsOf])
+  | flows fr => exact h
+
+/-- boolBranchTC preserves the falls' eta. -/
+theorem boolBranchTC_falls_eta {X : HeapCallableTy} (site : Instr) (ts : Ty)
+    (tRes fRes : TCResult)
+    (ht : ∀ v ∈ fallsOf tRes, v.η = X) (hf : ∀ v ∈ fallsOf fRes, v.η = X) :
+    ∀ v ∈ fallsOf (boolBranchTC site ts tRes fRes), v.η = X := by
+  unfold boolBranchTC
+  refine foldl_mergeTC_falls_eta ts
+    (fun a =>
+      match a with
+      | .isValue (.boolean Bool.true) => tRes
+      | .isValue (.boolean Bool.false) => fRes
+      | .anyValue .bool => mergeTC tRes fRes
+      | _ => .reject site "loop verdict is not boolean") vacOk ?_ ?_
+  · intro v hv; exact absurd hv (by simp [fallsOf, vacOk])
+  · intro a ha
+    cases a with
+    | isValue bv =>
+        cases bv with
+        | boolean b =>
+            cases b with
+            | true => exact ht
+            | false => exact hf
+        | undefined | null | listV _ | number _ | str _ | obj _
+        | descV _ | compl _ _ =>
+            intro v hv; exact absurd hv (by simp [fallsOf])
+    | anyValue c =>
+        cases c with
+        | bool => intro v hv; exact mergeTC_falls_eta tRes fRes ht hf v hv
+        | _ => intro v hv; exact absurd hv (by simp [fallsOf])
+    | complN _ | complT | desc _ | notPresent =>
+        intro v hv; exact absurd hv (by simp [fallsOf])
+
+/-- checkRepeatWhileCore preserves the falls' eta: the only falls it
+    produces are the tail invariant's (or none). -/
+theorem checkRepeatWhileCore_falls_eta {X : HeapCallableTy}
+    (sigs : SigTable) (r : Ty) (w : World)
+    (c : Expr) (body rest : List Instr) (entryTy : Option Ty)
+    (bodyEntry bodyInvariant : TCResult)
+    (tailEntry tailInvariant : Unit → TCResult)
+    (htail : ∀ v ∈ fallsOf (tailInvariant ()), v.η = X) :
+    ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest entryTy
+      bodyEntry bodyInvariant tailEntry tailInvariant), v.η = X := by
+  intro v hv
+  unfold checkRepeatWhileCore at hv
+  cases hσ : w.σ with
+  | cons t σ' => rw [hσ] at hv; exact absurd hv (by simp [fallsOf])
+  | nil =>
+    rw [hσ] at hv
+    dsimp only at hv
+    cases het : entryTy with
+    | none => rw [het] at hv; exact absurd hv (by simp [fallsOf])
+    | some t =>
+      rw [het] at hv
+      dsimp only at hv
+      by_cases htm : tmoves t [VTy.anyValue Ctor.bool] = true
+      · rw [if_pos htm] at hv
+        cases hbe : bodyEntry with
+        | reject s why => rw [hbe] at hv; exact absurd hv (by simp [fallsOf])
+        | flows fb =>
+          rw [hbe] at hv
+          dsimp only at hv
+          by_cases hneu : worldsStacksEmpty fb.falls = true
+          · rw [if_pos hneu] at hv
+            cases hty : typeOfE sigs
+                (genericJoinEnv w.η w.Γ fb.falls (instrsWrites body)) c with
+            | none => rw [hty] at hv; exact absurd hv (by simp [fallsOf])
+            | some tj =>
+              rw [hty] at hv
+              dsimp only at hv
+              by_cases htm2 : tmoves tj [VTy.anyValue Ctor.bool] = true
+              · rw [if_pos htm2] at hv
+                cases hbi : bodyInvariant with
+                | reject s why => rw [hbi] at hv; exact absurd hv (by simp [fallsOf])
+                | flows fj =>
+                  rw [hbi] at hv
+                  dsimp only at hv
+                  split at hv
+                  · -- the stability guard TRUE
+                    split at hv
+                    · -- boolOnlyTrue tj TRUE: falls = []
+                      exact absurd hv (by simp [fallsOf])
+                    · -- boolOnlyTrue tj FALSE: falseResult = tailInvariant ()
+                      rename_i _hstab _rbody fb heq
+                      by_cases hbot : boolOnlyTrue tj = true
+                      · rw [if_pos hbot] at heq hv
+                        exact absurd hv (by simp [fallsOf])
+                      · rw [if_neg hbot] at heq hv
+                        have hmem : v ∈ fallsOf (tailInvariant ()) := by
+                          rw [heq]
+                          exact hv
+                        exact htail v hmem
+                  · -- the stability guard FALSE
+                    exact absurd hv (by simp [fallsOf])
+              · rw [if_neg htm2] at hv
+                exact absurd hv (by simp [fallsOf])
+          · rw [if_neg hneu] at hv
+            exact absurd hv (by simp [fallsOf])
+      · rw [if_neg htm] at hv
+        exact absurd hv (by simp [fallsOf])
+
+/-- checkRepeatWhileAux preserves the falls' eta. -/
+theorem checkRepeatWhileAux_falls_eta {X : HeapCallableTy}
+    (sigs : SigTable) (r : Ty) (w : World)
+    (c : Expr) (body rest : List Instr)
+    (entryTy : Option Ty) (bodyEntry bodyInvariant : TCResult)
+    (tailEntry tailInvariant : Unit → TCResult)
+    (hcoreS : ∀ t : Ty, ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest
+      (some (normalizeTy w.η t)) bodyEntry bodyInvariant tailEntry tailInvariant), v.η = X)
+    (htail : ∀ v ∈ fallsOf (tailEntry ()), v.η = X) :
+    ∀ v ∈ fallsOf (checkRepeatWhileAux sigs r w c body rest entryTy
+      bodyEntry bodyInvariant tailEntry tailInvariant), v.η = X := by
+  intro v hv
+  unfold checkRepeatWhileAux at hv
+  split at hv
+  · split at hv
+    · exact absurd hv (by simp [fallsOf])
+    · dsimp only at hv
+      split at hv
+      · -- tmoves tn: TRUE arm — the boolBranchTC
+        refine boolBranchTC_falls_eta _ _ _ _ ?_ htail v hv
+        exact hcoreS _
+      · exact absurd hv (by simp [fallsOf])
+  · exact absurd hv (by simp [fallsOf])
+
+/-- checkRepeatTestAux preserves the falls' eta. -/
+theorem checkRepeatTestAux_falls_eta {X : HeapCallableTy}
+    (sigs : SigTable) (r : Ty) (w : World)
+    (c : Expr) (body rest : List Instr) (ts : Ty)
+    (bodyEntry bodyInvariant : TCResult)
+    (tailEntry tailInvariant : Unit → TCResult)
+    (hcoreN : ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest none
+      bodyEntry bodyInvariant tailEntry tailInvariant), v.η = X)
+    (hcoreS : ∀ t : Ty, ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest
+      (some (normalizeTy w.η t)) bodyEntry bodyInvariant tailEntry tailInvariant), v.η = X)
+    (htail : ∀ v ∈ fallsOf (tailEntry ()), v.η = X) :
+    ∀ v ∈ fallsOf (checkRepeatTestAux sigs r w c body rest ts
+      bodyEntry bodyInvariant tailEntry tailInvariant), v.η = X := by
+  intro v hv
+  refine boolBranchTC_falls_eta (.kRepeatTest c body) ts
+    (match typeOfE sigs w.Γ c with
+     | none =>
+         checkRepeatWhileCore sigs r w c body rest none
+           bodyEntry bodyInvariant tailEntry tailInvariant
+     | some t =>
+         checkRepeatWhileCore sigs r w c body rest
+           (some (normalizeTy w.η t)) bodyEntry bodyInvariant
+           tailEntry tailInvariant)
+    (tailEntry ()) ?_ htail v hv
+  cases hty : typeOfE sigs w.Γ c with
+  | none => exact hcoreN
+  | some t => exact hcoreS t
+
+set_option maxHeartbeats 4000000 in
+/-- THE falls' eta preservation: every world checkSeq falls to
+    shares the input world's eta. This discharges LoopFuel's
+    BodyEtaPreserved and the eta-cast the join covariance needs. -/
+theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
+    (seq : List Instr) :
+    ∀ v ∈ fallsOf (checkSeq sigs r w seq), v.η = w.η := by
+  induction sigs, r, w, seq using checkSeq.induct
+  case motive2 => rename_i sigs r w writes body rest site fuel; exact (∀ v ∈ fallsOf (checkLoopIter sigs r w writes body rest site fuel), v.η = w.η : Prop)
+  case motive3 => rename_i sigs r w x body rest elems; exact (∀ v ∈ fallsOf (checkForList sigs r w x body rest elems), v.η = w.η : Prop)
+  case case1 =>
+    rename_i sigs r w
+    intro v hv
+    simp only [checkSeq, fallsOf] at hv
+    rcases List.mem_singleton.mp hv with rfl
+    rfl
+  case case2 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro v hv
+    simp only [checkSeq, hσ, htm, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case3 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro v hv
+    simp only [checkSeq, hσ, htm, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case4 =>
+    rename_i sigs r w tail hσ
+    intro v hv
+    simp only [checkSeq, hσ, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case5 =>
+    rename_i sigs r w t e rest hσ
+    intro v hv
+    simp only [checkSeq, hσ, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case6 =>
+    rename_i sigs r w t e rest ts σ' hσ ih2 ih1
+    intro v hv
+    simp only [checkSeq, hσ, fallsOf] at hv
+    refine foldl_mergeTC_falls_eta ts
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) =>
+            checkSeq sigs r { w with σ := σ' } (t ++ rest)
+        | .isValue (.boolean Bool.false) =>
+            checkSeq sigs r { w with σ := σ' } (e ++ rest)
+        | .anyValue .bool =>
+            mergeTC (checkSeq sigs r { w with σ := σ' } (t ++ rest))
+              (checkSeq sigs r { w with σ := σ' } (e ++ rest))
+        | _ => .reject (.kIte t e) "kIte: verdict is not boolean") vacOk ?_ ?_ v hv
+    · intro v hv; exact absurd hv (by simp [fallsOf, vacOk])
+    · intro a ha
+      cases a with
+      | isValue bv =>
+          cases bv with
+          | boolean b =>
+              cases b with
+              | true => exact ih2
+              | false => exact ih1
+          | undefined | null | listV _ | number _ | str _ | obj _
+          | descV _ | compl _ _ =>
+              intro v hv; exact absurd hv (by simp [fallsOf])
+      | anyValue c =>
+          cases c with
+          | bool =>
+              intro v hv
+              exact mergeTC_falls_eta _ _ ih2 ih1 v hv
+          | _ => intro v hv; exact absurd hv (by simp [fallsOf])
+      | complN _ | complT | desc _ | notPresent =>
+          intro v hv; exact absurd hv (by simp [fallsOf])
+  case case7 => sorry
+  case case8 => sorry
+  case case9 => sorry
+  case case10 => sorry
+  case case11 => sorry
+  case case12 => sorry
+  case case13 => sorry
+  case case14 => sorry
+  case case15 => sorry
+  case case16 => sorry
+  case case17 => sorry
+  case case18 => sorry
+  case case19 => sorry
+  case case20 => sorry
+  case case21 => sorry
+  case case22 => sorry
+  case case23 => sorry
+  case case24 => sorry
+  case case25 => sorry
+  case case26 => sorry
+  case case27 => sorry
+  case case28 => sorry
+  case case29 => sorry
+  case case30 => sorry
+  case case31 => sorry
+  case case32 => sorry
+  case case33 => sorry
+  case case34 => sorry
+  case case35 => sorry
+  case case36 => sorry
+  case case37 => sorry
+  case case38 => sorry
+  case case39 => sorry
+  case case40 => sorry
+  case case41 => sorry
+  case case42 => sorry
+  case case43 =>
+    rename_i sigs r w c body rest hpop
+    intro v hv
+    simp only [checkSeq, hpop, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case44 => sorry
+  case case45 => sorry
+  case case46 =>
+    rename_i sigs r w c body rest hpop
+    intro v hv
+    simp only [checkSeq, hpop, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case47 =>
+    rename_i sigs r w x body rest hpop
+    intro v hv
+    simp only [checkSeq, hpop, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case48 => sorry
+  case case49 => sorry
+  case case50 =>
+    rename_i sigs r w x body rest hpop
+    intro v hv
+    simp only [checkSeq, hpop, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case51 =>
+    rename_i sigs r w x elems body rest ih
+    intro v hv
+    simp only [checkSeq, fallsOf] at hv
+    exact ih v hv
+  case case52 =>
+    rename_i sigs r w rest hσ
+    intro v hv
+    simp only [checkSeq, hσ, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case53 => sorry
+  case case54 =>
+    rename_i sigs r w i rest hstep
+    intro v hv
+    simp only [checkSeq, hstep, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case55 => sorry
+  case case56 =>
+    intro v hv
+    simp only [checkLoopIter, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case57 =>
+    rename_i sigs r w writes body rest site fuel s why hbody ih
+    intro v hv
+    simp only [checkLoopIter, hbody, fallsOf] at hv
+    exact absurd hv (by simp)
+  case case58 => sorry
+  case case59 => sorry
+  case case60 => sorry
+  case case61 => sorry
+  case case62 =>
+    rename_i sigs r w x body rest ih
+    intro v hv
+    simp only [checkForList, fallsOf] at hv
+    exact ih v hv
+  case case63 => sorry
+  case case64 => sorry
