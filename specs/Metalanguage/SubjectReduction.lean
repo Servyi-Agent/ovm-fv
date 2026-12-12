@@ -14073,7 +14073,22 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     simp only [checkSeq, hstep, fallsOf] at hv
     exact absurd hv (by simp)
-  case case55 => sorry
+  case case55 =>
+    rename_i sigs r w i rest d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 d14 d15 d16 d17 d18 d19 d20 d21 d22 d23 d24 d25 d26 d27 ws hstep ih1
+    intro v hv
+    rw [checkSeq, hstep] at hv
+    · refine forkTC_falls_eta (X := w.η) i ws (fun u => checkSeq sigs r u rest) ?_ ?_ v hv
+      · intro u hu
+        have h := step1_worlds_eta sigs i w u
+        rw [hstep] at h
+        exact h hu
+      · intro u hu v2 hv2
+        have hueta : u.η = w.η := by
+          have h := step1_worlds_eta sigs i w u
+          rw [hstep] at h
+          exact h hu
+        exact (ih1 u v2 hv2).trans hueta
+    all_goals assumption
   case case56 =>
     intro v hv
     simp only [checkLoopIter, fallsOf] at hv
