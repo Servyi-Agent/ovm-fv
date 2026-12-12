@@ -124,6 +124,8 @@ import Metalanguage.SubjectReduction
 #print axioms genAtom_cov
 #print axioms genTy_cov
 #print axioms tyCov_eraseDups
+#print axioms falls_bindings_cov
+#print axioms flatten_cov
 #print axioms loopJoinEnv_const
 #print axioms joinRound_iter_const
 #print axioms joinRound_no_late_new'
