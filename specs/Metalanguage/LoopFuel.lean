@@ -594,3 +594,130 @@ theorem design_fuel_sufficient (x : «String») (writes : List «String») :
     writes.length + 1 ≤ (x :: writes).length * 16 + 8 := by
   have : (x :: writes).length = writes.length + 1 := rfl
   omega
+
+/-- A lookup misses when no pair carries the name. -/
+theorem tyLookup_none_of : ∀ (L : TyEnv) (y : «String»),
+    (∀ p ∈ L, p.1 ≠ y) → tyLookup L y = none := by
+  intro L
+  induction L with
+  | nil => intro y _; rfl
+  | cons pr L ih =>
+      obtain ⟨n, t⟩ := pr
+      intro y h
+      show (if n == y then some t else tyLookup L y) = none
+      cases hny : n == y with
+      | true =>
+          exact absurd (eq_of_beq hny)
+            (h (n, t) (List.mem_cons_self ..))
+      | false => exact ih y (fun p hp => h p (List.mem_cons_of_mem _ hp))
+
+/-- Every pair produced by joinBinding carries its input name. -/
+theorem joinBinding_name (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds) :
+    ∀ (xs : List «String») (p : «String» × Ty),
+      p ∈ xs.filterMap (joinBinding η Γ falls) → p.1 ∈ xs := by
+  intro xs
+  induction xs with
+  | nil => intro p hp; exact absurd hp (by simp)
+  | cons x xs ih =>
+      intro p hp
+      rcases List.mem_filterMap.mp hp with ⟨y, hy, hfy⟩
+      unfold joinBinding at hfy
+      split at hfy
+      · exact absurd hfy (by simp)
+      · injection hfy with hp'
+        subst hp'
+        exact hy
+
+/-- CONSTANCY (the third concrete obligation): the join never
+    touches variables outside the write list. -/
+theorem loopJoinEnv_const (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
+    (xs : List «String») (y : «String») (hy : y ∉ xs) :
+    tyLookup (loopJoinEnv η Γ falls xs) y = tyLookup Γ y := by
+  rw [loopJoinEnv_eq, tyLookup_append]
+  have hnone : tyLookup (xs.filterMap (joinBinding η Γ falls)) y = none :=
+    tyLookup_none_of _ y (fun p hp =>
+      fun hpy => hy (hpy ▸ joinBinding_name η Γ falls xs p hp))
+  rw [hnone]
+  rfl
+
+/-- Constancy propagates through the iteration. -/
+theorem joinRound_iter_const (η : HeapCallableTy) (sigs : SigTable)
+    (r : Ty) (body : List Instr) (writes : List «String») (σ : List Ty)
+    (Γ₀ : TyEnv) :
+    ∀ (j : Nat) (y : «String»), y ∉ writes →
+      envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) y
+        = envAtoms Γ₀ y := by
+  intro j
+  induction j with
+  | zero => intro y _; rfl
+  | succ j ih =>
+      intro y hy
+      show envAtoms (joinRound η sigs r body writes σ
+        (iterRound (joinRound η sigs r body writes σ) j Γ₀)) y
+        = envAtoms Γ₀ y
+      unfold joinRound
+      split
+      · next fb hfb =>
+          unfold envAtoms at ih ⊢
+          rw [loopJoinEnv_const η _ _ _ y hy]
+          exact ih y hy
+      · exact ih y hy
+
+/-- THE FUEL COROLLARY, constancy discharged: under only the
+    body-level transfer and sourcing obligations, no atom arrives
+    at any written variable after round |writes|. -/
+theorem joinRound_no_late_new' (η : HeapCallableTy) (sigs : SigTable)
+    (r : Ty) (body : List Instr) (writes : List «String»)
+    (σ : List Ty) (R : «String» → List «String») (Γ₀ : TyEnv)
+    (h4 : RoundTransfer η (joinRound η sigs r body writes σ) R)
+    (hsource : RoundSource (joinRound η sigs r body writes σ) R Γ₀) :
+    ∀ (j : Nat) (x : «String») (a : VTy),
+      writes.length + 1 ≤ j → x ∈ writes →
+      a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) x →
+      a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ)
+        (j - 1) Γ₀) x :=
+  no_late_new (joinRound_grows η sigs r body writes σ)
+    (joinRound_canon η sigs r body writes σ) h4 hsource writes
+    (joinRound_iter_const η sigs r body writes σ Γ₀)
+
+/- ## The remaining obligations, precisely.
+
+    Two body-level properties stand between this layer and the
+    unconditional fuel theorem:
+
+    - TRANSFER (`RoundTransfer`): a canonical atom sitting at a
+      feeding variable must reach the consumer's new binding THE
+      NEXT round. For the concrete body this means: whenever the
+      body's fall binds consumer x from an expression reading a
+      variable y whose current binding hosts the canonical atom a,
+      the falls' x-binding (hence its join) hosts a. This is the
+      same covariance shape as the checkSeq specialization layer
+      (a per-arm transfer over the fused test/kSet machinery).
+
+    - SOURCING (`RoundSource`): every atom a round adds is a
+      round-1 atom of the same variable (the constant base) or
+      sits at a feeder in the round's environment. This is the
+      atom-boundedness of the body's fall bindings.
+
+    - THE ENVSTABLE CONVERSION carries a subtlety: it is FALSE
+      that "no new atoms" alone gives list equality
+      `tyLookup (join ...) x == tyLookup Γ x`. eraseDups keeps
+      LATER occurrences (`if rest.contains a then rest else
+      a :: rest`), so a redundant re-arrival REORDERS the binding:
+      with cur = [c, x] and gen = [c] (no new atoms!),
+      eraseDups (cur ++ gen) = [x, c] ≠ cur. The reorder settles
+      in one further round (the gen's atoms are then already in
+      the tail), so the stabilization bound becomes |writes| + 2
+      — still far under the design fuel. The conversion proof
+      needs that reorder-convergence lemma, not a naive append
+      absorption. -/
+
+/-- Atom-set preservation of the redundant append (the set-level
+    half of the envStable conversion). -/
+theorem eraseDups_append_atoms (l m : List VTy) :
+    ∀ a ∈ eraseDups (l ++ m), a ∈ eraseDups l ∨ a ∈ m := by
+  intro a ha
+  have hmem : a ∈ l ++ m := mem_eraseDups a (l ++ m) |>.mp ha
+  rcases List.mem_append.mp hmem with h | h
+  · exact Or.inl (mem_eraseDups a l |>.mpr h)
+  · exact Or.inr h

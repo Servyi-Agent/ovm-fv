@@ -119,4 +119,7 @@ import Metalanguage.SubjectReduction
 #print axioms loopJoinEnv_canon
 #print axioms joinRound_no_late_new
 #print axioms design_fuel_sufficient
+#print axioms loopJoinEnv_const
+#print axioms joinRound_iter_const
+#print axioms joinRound_no_late_new'
 #print axioms SR_kCall
