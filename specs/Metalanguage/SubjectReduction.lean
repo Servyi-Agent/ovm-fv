@@ -11157,6 +11157,168 @@ theorem foldl_mergeTC_reject_elim {α : Type} {J : α → TCResult} :
       · obtain ⟨a', ha', hJ'⟩ := hwit
         exact Or.inr ⟨a', List.mem_cons_of_mem _ ha', hJ'⟩
 
+/-- The repeat-Core's reject-site bound: the Core's reject-sites
+    are the kRepeatWhile head or the entries' own sites. -/
+theorem checkRepeatWhileCore_site {sigs : SigTable} {r : Ty} {w : World}
+    {c : Expr} {body rest : List Instr} {entryTy : Option Ty}
+    {be bi : TCResult} {te : Unit → TCResult} {ti : Unit → TCResult}
+    (hbe : ∀ s why, be = TCResult.reject s why → ifuel s ≤ sfuel body)
+    (hbi : ∀ s why, bi = TCResult.reject s why → ifuel s ≤ sfuel body)
+    (hti : ∀ s why, ti () = TCResult.reject s why → ifuel s ≤ sfuel rest)
+    (s : Instr) (why : String)
+    (h : checkRepeatWhileCore sigs r w c body rest entryTy be bi te ti
+      = TCResult.reject s why) :
+    ifuel s ≤ sfuel (Instr.kRepeatWhile c body :: rest) := by
+  unfold checkRepeatWhileCore at h
+  cases hσ : w.σ with
+  | cons t σ' =>
+      rw [hσ] at h
+      injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+  | nil =>
+      rw [hσ] at h
+      dsimp only at h
+      cases het : entryTy with
+      | none =>
+          rw [het] at h
+          injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+      | some t =>
+          rw [het] at h
+          dsimp only at h
+          by_cases htm : tmoves t [.anyValue .bool] = true
+          · rw [if_pos htm] at h
+            cases hbe1 : be with
+            | reject s1 w1 =>
+                rw [hbe1] at h
+                injection h with h1 h2
+                have hkr : ifuel (Instr.kRepeatWhile c body) = sfuel body + 2 := rfl
+                have hk : sfuel body ≤ ifuel (Instr.kRepeatWhile c body)
+                    + sfuel rest := by rw [hkr]; omega
+                exact Nat.le_trans (h1 ▸ hbe s1 w1 hbe1) hk
+            | flows fb =>
+                rw [hbe1] at h
+                dsimp only at h
+                by_cases hstacks : worldsStacksEmpty fb.falls = true
+                · rw [if_pos hstacks] at h
+                  cases hty : typeOfE sigs
+                      (genericJoinEnv w.η w.Γ fb.falls (instrsWrites body)) c with
+                  | none =>
+                      rw [hty] at h
+                      injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+                  | some tj =>
+                      rw [hty] at h
+                      dsimp only at h
+                      by_cases htm2 : tmoves tj [.anyValue .bool] = true
+                      · rw [if_pos htm2] at h
+                        cases hbi1 : bi with
+                        | reject s2 w2 =>
+                            rw [hbi1] at h
+                            injection h with h1 h2
+                            have hkr : ifuel (Instr.kRepeatWhile c body) = sfuel body + 2 := rfl
+                            have hk : sfuel body ≤ ifuel (Instr.kRepeatWhile c body)
+                                + sfuel rest := by rw [hkr]; omega
+                            exact Nat.le_trans (h1 ▸ hbi s2 w2 hbi1) hk
+                        | flows fj =>
+                            rw [hbi1] at h
+                            dsimp only at h
+                            by_cases hstab : (worldsStacksEmpty fj.falls &&
+                                envGenericStable w.η
+                                (genericJoinEnv w.η w.Γ fb.falls
+                                (instrsWrites body)) fj.falls
+                                (instrsWrites body)) = true
+                            · rw [if_pos hstab] at h
+                              by_cases hbot : boolOnlyTrue tj = true
+                              · rw [if_pos hbot] at h
+                                exact absurd h (by simp)
+                              · rw [if_neg hbot] at h
+                                cases hfr : ti () with
+                                | reject s3 w3 =>
+                                    rw [hfr] at h
+                                    injection h with h1 h2
+                                    exact Nat.le_trans (h1 ▸ hti s3 w3 hfr)
+                                      (Nat.le_add_left _ _)
+                                | flows fr => rw [hfr] at h; exact absurd h (by simp)
+                            · rw [if_neg hstab] at h
+                              injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+                      · rw [if_neg htm2] at h
+                        injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+                · rw [if_neg hstacks] at h
+                  injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+          · rw [if_neg htm] at h
+            injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+
+/-- The repeat-Aux's reject-site bound. -/
+theorem checkRepeatWhileAux_site {sigs : SigTable} {r : Ty} {w : World}
+    {c : Expr} {body rest : List Instr} {entryTy : Option Ty}
+    {be bi : TCResult} {te : Unit → TCResult} {ti : Unit → TCResult}
+    (hbe : ∀ s why, be = TCResult.reject s why → ifuel s ≤ sfuel body)
+    (hbi : ∀ s why, bi = TCResult.reject s why → ifuel s ≤ sfuel body)
+    (hti : ∀ s why, ti () = TCResult.reject s why → ifuel s ≤ sfuel rest)
+    (hte : ∀ s why, te () = TCResult.reject s why → ifuel s ≤ sfuel rest)
+    (s : Instr) (why : String)
+    (h : checkRepeatWhileAux sigs r w c body rest entryTy be bi te ti
+      = TCResult.reject s why) :
+    ifuel s ≤ sfuel (Instr.kRepeatWhile c body :: rest) := by
+  have hcore : ∀ (et : Option Ty) (s : Instr) (why : String),
+      checkRepeatWhileCore sigs r w c body rest et be bi te ti
+        = TCResult.reject s why →
+        ifuel s ≤ sfuel (Instr.kRepeatWhile c body :: rest) :=
+    fun et s why h => checkRepeatWhileCore_site hbe hbi hti s why h
+  unfold checkRepeatWhileAux at h
+  cases hσ : w.σ with
+  | cons t σ' =>
+      rw [hσ] at h
+      injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+  | nil =>
+      rw [hσ] at h
+      dsimp only at h
+      cases het : entryTy with
+      | none =>
+          rw [het] at h
+          injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+      | some t =>
+          rw [het] at h
+          dsimp only at h
+          by_cases htm : tmoves (normalizeTy w.η t) [.anyValue .bool] = true
+          · rw [if_pos htm] at h
+            obtain hinit | hwit := foldl_mergeTC_reject_elim
+              (normalizeTy w.η t) vacOk s why h
+            · obtain ⟨s', w', hinit⟩ := hinit
+              exact absurd hinit (by simp [vacOk])
+            · obtain ⟨a, ha, hJa⟩ := hwit
+              cases a with
+              | isValue bv =>
+                  cases bv with
+                  | boolean b =>
+                      cases b with
+                      | true =>
+                          dsimp only at hJa
+                          exact hcore (some (normalizeTy w.η t)) s why hJa
+                      | false =>
+                          dsimp only at hJa
+                          exact Nat.le_trans (hte s why hJa)
+                            (Nat.le_add_left _ _)
+                  | undefined | null | number _ | str _ | obj _
+                  | listV _ | descV _ | compl _ _ =>
+                      dsimp only at hJa
+                      injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+              | complN _ | complT | desc _ | notPresent =>
+                  injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+              | anyValue cc =>
+                  cases cc with
+                  | bool =>
+                      obtain hl | hr := mergeTC_reject_elim hJa
+                      · exact hcore (some (normalizeTy w.η t)) s why hl
+                      · exact Nat.le_trans (hte s why hr) (Nat.le_add_left _ _)
+                  | undef => injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+                  | null => injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+                  | num => injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+                  | str => injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+                  | list => injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+                  | obj _ => injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+                  | desc => injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+          · rw [if_neg htm] at h
+            injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+
 /-! ## The reject-site provenance (the message-distinctness
 layer's foundation).
 
@@ -11493,6 +11655,57 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     | flows f =>
         simp only [markThrow, hres] at h
         exact absurd h (by simp)
+  case case28 =>
+    rename_i sigs r w c body rest ih4 ih3 ih2 ih1
+    intro s why h
+    rw [checkSeq] at h
+    -- cast to the exact record form so the cases-equation can rewrite h
+    have hcast : markThrow sigs c
+        (checkRepeatWhileAux sigs r w c body rest
+          (typeOfE sigs w.Γ c)
+          (checkSeq sigs r w body)
+          (checkSeq sigs r
+            { w with Γ := (genericJoinEnv w.η w.Γ
+              (match checkSeq sigs r w body with
+               | .flows fb => fb.falls
+               | .reject _ _ => []) (instrsWrites body)) }
+            body)
+          (fun _ => checkSeq sigs r w rest)
+          (fun _ => checkSeq sigs r
+            { w with Γ := (genericJoinEnv w.η w.Γ
+              (match checkSeq sigs r w body with
+               | .flows fb => fb.falls
+               | .reject _ _ => []) (instrsWrites body)) }
+            rest)) = TCResult.reject s why := h
+    cases hres : checkRepeatWhileAux sigs r w c body rest
+        (typeOfE sigs w.Γ c)
+        (checkSeq sigs r w body)
+        (checkSeq sigs r
+          { w with Γ := (genericJoinEnv w.η w.Γ
+            (match checkSeq sigs r w body with
+             | .flows fb => fb.falls
+             | .reject _ _ => []) (instrsWrites body)) }
+          body)
+        (fun _ => checkSeq sigs r w rest)
+        (fun _ => checkSeq sigs r
+          { w with Γ := (genericJoinEnv w.η w.Γ
+            (match checkSeq sigs r w body with
+             | .flows fb => fb.falls
+             | .reject _ _ => []) (instrsWrites body)) }
+          rest) with
+    | reject s1 w1 =>
+        rw [hres] at hcast
+        simp only [markThrow] at hcast
+        injection hcast with h1 h2
+        exact h1 ▸ checkRepeatWhileAux_site
+          (fun s' why' hR => ih4 s' why' hR)
+          (fun s' why' hR => ih3 s' why' hR)
+          (fun s' why' hR => ih1 s' why' hR)
+          (fun s' why' hR => ih2 s' why' hR) s1 w1 hres
+    | flows f =>
+        rw [hres] at hcast
+        simp only [markThrow] at hcast
+        exact absurd hcast (by simp)
   all_goals sorry
 
 set_option maxHeartbeats 4000000 in
