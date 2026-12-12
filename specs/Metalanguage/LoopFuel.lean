@@ -1677,21 +1677,95 @@ theorem loopJoin_worldLeR {η : HeapCallableTy} {w' w : World}
     rw [hη]
     exact loopJoinEnv_envCov (Γ' := w'.Γ) (Γ := w.Γ) (hη ▸ hcovΓ) hcov
 
-/-- The fixed-point iteration's relaxed covariance: the compositional
-    statement. hbody/hrest are the body-level obligations (the
-    relaxed covariance of the body and the tail at worldLeR-related
-    worlds — the same-paths shape).
-    NOTE (unbound | bound join): with the notPresent join type the
-    FULL envLe holds at every round (empirically verified), so this
-    compositional statement should be upgraded to the full specLe;
-    the body is a named sorry (was broken at 765cab1, and the
-    upgrade direction supersedes repairing it as-is). -/
+/-- The exit result's map preserves specLeR: the falls come from
+    the tails (hrest's coverage), the combinators are monotone. -/
+theorem exit_map_specLeR {fb' fb : Flows} {res' res : TCResult}
+    (h : specLeR res' res) :
+    specLeR (match res' with
+      | .flows fr' => .flows
+          { exits := fb'.exits || fr'.exits
+          , throws := fb'.throws || fr'.throws
+          , falls := fr'.falls
+          , assumes := fb'.assumes ++ fr'.assumes }
+      | res2 => res2)
+    (match res with
+      | .flows fr => .flows
+          { exits := fb.exits || fr.exits
+          , throws := fb.throws || fr.throws
+          , falls := fr.falls
+          , assumes := fb.assumes ++ fr.assumes }
+      | res2 => res2) := by
+  cases res with
+  | flows fr =>
+      cases res' with
+      | flows fr' =>
+          cases h with
+          | inl hrej =>
+              obtain ⟨s, w, hs⟩ := hrej
+              exact absurd hs (by simp)
+          | inr hspec => exact Or.inr hspec
+      | reject s w =>
+          cases h with
+          | inl hrej => exact Or.inl hrej
+          | inr hspec => exact absurd hspec (by simp [specLe])
+  | reject s w => exact True.intro
+
+/-- MIXED case 1's obligation, named: the coarse has EXITED (the
+    exit map over the tail at the coarse's join world); the refined
+    still ITERATES from a world below that join world. The
+    obligation is the recursion's domination by the eventual exit —
+    the fuel-sufficiency shape (the body-level same-paths +
+    termination). -/
+def IterBelowExit (sigs : SigTable) (r : Ty) (writes : List «String»)
+    (body rest : List Instr) (site : Instr) : Prop :=
+  ∀ (fuel : Nat) (wr wjoin : World) (fb : Flows),
+    worldLeR wr wjoin →
+    specLeR (checkLoopIter sigs r wr writes body rest site fuel)
+      (match checkSeq sigs r wjoin rest with
+        | .flows fr => .flows
+            { exits := fb.exits || fr.exits
+            , throws := fb.throws || fr.throws
+            , falls := fr.falls
+            , assumes := fb.assumes ++ fr.assumes }
+        | res => res)
+
+/-- MIXED case 2's obligation, named: the refined has EXITED (its
+    exit map at its join world); the coarse still ITERATES from
+    its join world. Symmetric domination. -/
+def ExitAboveIter (sigs : SigTable) (r : Ty) (writes : List «String»)
+    (body rest : List Instr) (site : Instr) : Prop :=
+  ∀ (fuel : Nat) (wr wjoin : World) (fb' : Flows),
+    worldLeR wr wjoin →
+    specLeR (match checkSeq sigs r wr rest with
+        | .flows fr' => .flows
+            { exits := fb'.exits || fr'.exits
+            , throws := fb'.throws || fr'.throws
+            , falls := fr'.falls
+            , assumes := fb'.assumes ++ fr'.assumes }
+        | res => res)
+      (checkLoopIter sigs r wjoin writes body rest site fuel)
+
+/-- The compositional statement, upgraded with the two mixed-case
+    dominations as named hypotheses: under hbody/hrest (the
+    body-level same-paths) and hm1/hm2 (the fuel-sufficiency
+    dominations), the iteration is relaxed-covariant at every
+    fuel. The fuel-induction's easy cases (zero, the coarse's
+    reject/not-neutral) are definitional; the recursion case is
+    the IH at the join worlds (loopJoin_worldLeR); the both-exit
+    case is exit_map_specLeR over hrest; the mixed cases are
+    hm1/hm2. NOTE (unbound | bound join): with the notPresent
+    join type the FULL envLe holds at every round (empirically
+    verified), so the upgrade to the full specLe supersedes the
+    relaxed form; the body is a named sorry (the upgrade
+    direction restructures it). -/
 theorem checkLoopIter_specLeR {sigs : SigTable} {r : Ty}
     {writes : List «String»} {body rest : List Instr} {site : Instr}
     (hbody : ∀ w' w : World, worldLeR w' w →
       specLeR (checkSeq sigs r w' body) (checkSeq sigs r w body))
     (hrest : ∀ w' w : World, worldLeR w' w →
-      specLeR (checkSeq sigs r w' rest) (checkSeq sigs r w rest)) :
+      specLeR (checkSeq sigs r w' rest) (checkSeq sigs r w rest))
+    (hm1 : IterBelowExit sigs r writes body rest site)
+    (hm2 : ExitAboveIter sigs r writes body rest site) :
     ∀ (fuel : Nat) (w' w : World), worldLeR w' w →
       specLeR (checkLoopIter sigs r w' writes body rest site fuel)
               (checkLoopIter sigs r w writes body rest site fuel) := by
