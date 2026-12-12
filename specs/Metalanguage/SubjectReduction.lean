@@ -13879,10 +13879,28 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     exact forkTC_falls_eta (Instr.kTestVar x (Prim.pIsNormalC))
       _ _ (splitP1_worlds_eta x dec _)
       (fun u hu v hv => (ih u v hv).trans (splitP1_worlds_eta x dec _ u hu)) v hv
-  case case35 => sorry
-  case case36 => sorry
-  case case37 => sorry
-  case case38 => sorry
+  case case35 =>
+    rename_i x rest hdec hnone
+    intro v hv
+    rw [checkSeq, hdec, hnone] at hv
+    exact absurd hv (by simp [fallsOf])
+  case case36 =>
+    rename_i x rest hdec hsome ih
+    intro v hv
+    rw [checkSeq, hdec, hsome] at hv
+    exact ih v hv
+  case case37 =>
+    rename_i x rest dec hsome ih
+    intro v hv
+    rw [checkSeq, hsome] at hv
+    exact forkTC_falls_eta (Instr.kTestVar x (Prim.pIsThrowC))
+      _ _ (splitP1_worlds_eta x dec _)
+      (fun u hu v hv => (ih u v hv).trans (splitP1_worlds_eta x dec _ u hu)) v hv
+  case case38 =>
+    rename_i x rest hdec hnone
+    intro v hv
+    rw [checkSeq, hdec, hnone] at hv
+    exact absurd hv (by simp [fallsOf])
   case case39 => sorry
   case case40 => sorry
   case case41 => sorry
