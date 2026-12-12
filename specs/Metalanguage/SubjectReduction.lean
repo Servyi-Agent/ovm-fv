@@ -13622,7 +13622,142 @@ theorem splitP1Und_worlds_eta (x : «String») (b : Bool) (dec : VTy → Bool)
           · subst heq; rfl
           · exact absurd htl (by simp)
 
-/-- markThrow preserves the falls' eta. -/
+/- ## The world/falls/result congruences (the domination layer's
+    relational congruence). The naive result-equality at congruent
+    worlds is FALSE (the nil case's falls embed the world itself);
+    the correct statement is the pointwise fall congruence: the
+    verdicts agree and the falls are elementwise worldCongruent. -/
+
+/-- World congruence: same eta, same stack, lookup-agreeing Γ. -/
+def worldCongr (w1 w2 : World) : Prop :=
+  w1.η = w2.η ∧ w1.σ = w2.σ ∧ ∀ (x : «String»), tyLookup w1.Γ x = tyLookup w2.Γ x
+
+/-- Pointwise fall-list congruence. -/
+def fallsCongr : Worlds → Worlds → Prop
+  | [], [] => True
+  | u1 :: fs1, u2 :: fs2 => worldCongr u1 u2 ∧ fallsCongr fs1 fs2
+  | _, _ => False
+
+/-- Result congruence: the verdicts agree and the falls' congruence. -/
+def resCongr (res1 res2 : TCResult) : Prop :=
+  match res1, res2 with
+  | TCResult.flows f1, TCResult.flows f2 => fallsCongr f1.falls f2.falls
+  | TCResult.reject _ _, TCResult.reject _ _ => True
+  | _, _ => False
+
+theorem worldCongr_refl (w : World) : worldCongr w w :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
+theorem fallsCongr_refl : ∀ (fs : Worlds), fallsCongr fs fs
+  | [] => True.intro
+  | u :: fs => ⟨worldCongr_refl u, fallsCongr_refl fs⟩
+
+theorem fallsCongr_append : ∀ {fs1 fs1' : Worlds},
+    fallsCongr fs1 fs1' → ∀ {fs2 fs2' : Worlds},
+    fallsCongr fs2 fs2' → fallsCongr (fs1 ++ fs2) (fs1' ++ fs2') := by
+  intro fs1
+  induction fs1 with
+  | nil =>
+      intro fs1' h1
+      cases fs1' with
+      | nil => intro fs2 fs2' h2; exact h2
+      | cons u fs => exact absurd h1 (by simp [fallsCongr])
+  | cons u fs ih =>
+      intro fs1' h1
+      cases fs1' with
+      | nil => exact absurd h1 (by simp [fallsCongr])
+      | cons u' fs' =>
+          obtain ⟨hu, hfs⟩ := h1
+          intro fs2 fs2' h2
+          exact ⟨hu, ih hfs h2⟩
+
+theorem mergeTC_resCongr {a1 a2 b1 b2 : TCResult}
+    (ha : resCongr a1 a2) (hb : resCongr b1 b2) :
+    resCongr (mergeTC a1 b1) (mergeTC a2 b2) := by
+  cases a1 with
+  | reject s w =>
+      cases a2 with
+      | reject s' w' => exact True.intro
+      | flows f2 => exact absurd ha (by simp [resCongr])
+  | flows f1 =>
+      cases a2 with
+      | reject s' w' => exact absurd ha (by simp [resCongr])
+      | flows f2 =>
+          cases b1 with
+          | reject s w =>
+              cases b2 with
+              | reject s' w' => exact True.intro
+              | flows f2' => exact absurd hb (by simp [resCongr])
+          | flows g1 =>
+              cases b2 with
+              | reject s' w' => exact absurd hb (by simp [resCongr])
+              | flows g2 =>
+                  show fallsCongr (f1.falls ++ g1.falls) (f2.falls ++ g2.falls)
+                  exact fallsCongr_append ha hb
+
+/-- The collected per-variable bindings (what the join's gen part
+    reads) agree under fallsCongr. -/
+def collectsAt (x : «String») (ws : Worlds) : List Ty :=
+  ws.flatMap (fun u =>
+    match tyLookup u.Γ x with
+    | some t => [t]
+    | none => [])
+
+theorem fallsCongr_collects : ∀ {fs1 fs2 : Worlds},
+    fallsCongr fs1 fs2 → ∀ (x : «String»),
+    collectsAt x fs1 = collectsAt x fs2 := by
+  intro fs1
+  induction fs1 with
+  | nil =>
+      intro fs2 h
+      cases fs2 with
+      | nil => intro x; rfl
+      | cons u fs => exact absurd h (by simp [fallsCongr])
+  | cons u fs ih =>
+      intro fs2 h
+      cases fs2 with
+      | nil => exact absurd h (by simp [fallsCongr])
+      | cons u' fs' =>
+          obtain ⟨⟨hη, hσ, hΓ⟩, hfs⟩ := h
+          intro x
+          show (match tyLookup u.Γ x with
+                | some t => [t]
+                | none => []) ++ collectsAt x fs
+              = (match tyLookup u'.Γ x with
+                | some t => [t]
+                | none => []) ++ collectsAt x fs'
+          rw [hΓ x, ih hfs x]
+
+/-- markThrow preserves resCongr (it only filters the falls by
+    the throw-freeness of the expression's constants — a Γ-free
+    predicate). -/
+theorem markThrow_resCongr {sigs : SigTable} {ex : Expr} {a1 a2 : TCResult}
+    (h : resCongr a1 a2) : resCongr (markThrow sigs ex a1) (markThrow sigs ex a2) := by
+  unfold markThrow
+  cases a1 with
+  | reject s w =>
+      cases a2 with
+      | reject s' w' => exact True.intro
+      | flows f2 => exact absurd h (by simp [resCongr])
+  | flows f1 =>
+      cases a2 with
+      | reject s' w' => exact absurd h (by simp [resCongr])
+      | flows f2 => exact h
+
+/-- markDebt preserves resCongr (it only touches assumes). -/
+theorem markDebt_resCongr {why : «String»} {a1 a2 : TCResult}
+    (h : resCongr a1 a2) : resCongr (markDebt why a1) (markDebt why a2) := by
+  unfold markDebt
+  cases a1 with
+  | reject s w =>
+      cases a2 with
+      | reject s' w' => exact True.intro
+      | flows f2 => exact absurd h (by simp [resCongr])
+  | flows f1 =>
+      cases a2 with
+      | reject s' w' => exact absurd h (by simp [resCongr])
+      | flows f2 => exact h
+
 theorem markThrow_falls_eta {X : HeapCallableTy} (sigs : SigTable) (ex : Expr)
     (res : TCResult) (h : ∀ v ∈ fallsOf res, v.η = X) :
     ∀ v ∈ fallsOf (markThrow sigs ex res), v.η = X := by
