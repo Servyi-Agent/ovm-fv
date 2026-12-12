@@ -13904,12 +13904,41 @@ theorem forkTC_congr {site : Instr} {ws1 ws2 : Worlds} {k1 k2 : World → TCResu
                       (mergeTC_resCongr hacc (hk hu'))
           exact key (u :: fs) (u' :: fs') hws noFlows noFlows True.intro
 
-/-- The atom-fold's congruence (kIte/kAssert/kForStart): the same
-    fold list on both sides, the per-atom results congruent. -/
+/-- The fold over congruent fall lists (checkForList's cons case):
+    pointwise-congruent worlds and a world-congruence-respecting
+    function give congruent folds. -/
+theorem foldl_mergeTC_fallsCongr : ∀ (fs1 fs2 : Worlds),
+    fallsCongr fs1 fs2 → ∀ (k : World → TCResult),
+    (∀ u1 u2, worldCongr u1 u2 → resCongr (k u1) (k u2)) →
+    ∀ acc1 acc2, resCongr acc1 acc2 →
+    resCongr (fs1.foldl (fun acc u => mergeTC acc (k u)) acc1)
+      (fs2.foldl (fun acc u => mergeTC acc (k u)) acc2) := by
+  intro fs1
+  induction fs1 with
+  | nil =>
+      intro fs2 h
+      cases fs2 with
+      | nil => intro _ _ _ _ hacc; exact hacc
+      | cons u fs => exact absurd h (by simp [fallsCongr])
+  | cons u fs ih =>
+      intro fs2 h k hk acc1 acc2 hacc
+      cases fs2 with
+      | nil => exact absurd h (by simp [fallsCongr])
+      | cons u' fs' =>
+          obtain ⟨hu, hfs⟩ := h
+          exact ih fs' hfs k hk (mergeTC acc1 (k u)) (mergeTC acc2 (k u'))
+            (mergeTC_resCongr hacc (hk u u' hu))
+
+theorem resCongr_refl (res : TCResult) : resCongr res res := by
+  cases res with
+  | reject s why => exact True.intro
+  | flows f => exact fallsCongr_refl f.falls
+
 theorem foldl_mergeTC_resCongr {a : Type} (ws : List a) (f1 f2 : a → TCResult)
+    (seed : TCResult)
     (hf : ∀ x ∈ ws, resCongr (f1 x) (f2 x)) :
-    resCongr (ws.foldl (fun acc x => mergeTC acc (f1 x)) vacOk)
-      (ws.foldl (fun acc x => mergeTC acc (f2 x)) vacOk) := by
+    resCongr (ws.foldl (fun acc x => mergeTC acc (f1 x)) seed)
+      (ws.foldl (fun acc x => mergeTC acc (f2 x)) seed) := by
   have key : ∀ (l : List a), (∀ x ∈ l, resCongr (f1 x) (f2 x)) →
       ∀ acc1 acc2 : TCResult, resCongr acc1 acc2 →
         resCongr (l.foldl (fun acc x => mergeTC acc (f1 x)) acc1)
@@ -13922,7 +13951,7 @@ theorem foldl_mergeTC_resCongr {a : Type} (ws : List a) (f1 f2 : a → TCResult)
         exact ih (fun y hy => hall y (List.mem_cons.mpr (Or.inr hy)))
           (mergeTC acc1 (f1 x)) (mergeTC acc2 (f2 x))
           (mergeTC_resCongr hacc (hall x (List.mem_cons_self ..)))
-  exact key ws hf vacOk vacOk True.intro
+  exact key ws hf seed seed (resCongr_refl seed)
 
 /-- The eta-preserving sigma-update's world congruence. -/
 theorem worldCongr_sigma_update {w1 w2 : World} (hc : worldCongr w1 w2)
@@ -14778,6 +14807,105 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
       have hueta : u.η = w.η := ih2 u (by rw [hblock]; exact hu)
       exact (ih1 u v2 hv2).trans hueta
 
+/-- tyLookup distributes over append (the SR-side form; LoopFuel's
+    proofs see it through the import). -/
+theorem tyLookup_append (Γ1 Γ2 : TyEnv) (x : «String») :
+    tyLookup (Γ1 ++ Γ2) x =
+      (tyLookup Γ1 x).orElse (fun _ => tyLookup Γ2 x) := by
+  induction Γ1 with
+  | nil => rfl
+  | cons hd Γ ih =>
+      obtain ⟨n, t⟩ := hd
+      cases h : n == x with
+      | true =>
+          simp only [tyLookup, h, List.cons_append]
+          rfl
+      | false =>
+          simp only [tyLookup, h, List.cons_append]
+          exact ih
+
+/-- worldCongr is symmetric. -/
+theorem worldCongr_symm {w1 w2 : World} (h : worldCongr w1 w2) : worldCongr w2 w1 :=
+  ⟨h.1.symm, h.2.1.symm, fun x => (h.2.2 x).symm⟩
+
+/-- fallsCongr is symmetric. -/
+theorem fallsCongr_symm : ∀ {fs1 fs2 : Worlds}, fallsCongr fs1 fs2 →
+    fallsCongr fs2 fs1 := by
+  intro fs1
+  induction fs1 with
+  | nil =>
+      intro fs2 h
+      cases fs2 with
+      | nil => exact True.intro
+      | cons u fs => exact absurd h (by simp [fallsCongr])
+  | cons u fs ih =>
+      intro fs2 h
+      cases fs2 with
+      | nil => exact absurd h (by simp [fallsCongr])
+      | cons u' fs' =>
+          obtain ⟨hu, hfs⟩ := h
+          exact ⟨worldCongr_symm hu, ih hfs⟩
+
+/-- envStable from the global lookup agreement (the guard
+    transfer for the congruence cases). -/
+theorem envStable_of_lookup_eq (Γ' Γ : TyEnv)
+    (h : ∀ x, tyLookup Γ' x = tyLookup Γ x) : envStable Γ' Γ = Bool.true := by
+  unfold envStable
+  refine List.all_eq_true.mpr ?_
+  intro p _
+  obtain ⟨x', t'⟩ := p
+  show (tyLookup Γ' x' == tyLookup Γ x') = true
+  rw [h x']
+  simp
+
+/-- worldsStacksEmpty transfers over fallsCongr (the pointwise
+    sigma-equalities). -/
+theorem worldsStacksEmpty_congr : ∀ {fs1 fs2 : Worlds}, fallsCongr fs1 fs2 →
+    worldsStacksEmpty fs1 = worldsStacksEmpty fs2 := by
+  intro fs1
+  induction fs1 with
+  | nil =>
+      intro fs2 h
+      cases fs2 with
+      | nil => rfl
+      | cons u fs => exact absurd h (by simp [fallsCongr])
+  | cons u fs ih =>
+      intro fs2 h
+      cases fs2 with
+      | nil => exact absurd h (by simp [fallsCongr])
+      | cons u' fs' =>
+          obtain ⟨⟨hη, hσ, hΓ⟩, hfs⟩ := h
+          show (u.σ.length == 0 && worldsStacksEmpty fs) =
+            (u'.σ.length == 0 && worldsStacksEmpty fs')
+          rw [hσ, ih hfs]
+
+/-- The falls-varying join congruence (the SR-native form, on the
+    checker's inline join bodies): lookup-agreeing envs and
+    pointwise-congruent falls give lookup-agreeing joins. This is
+    what the loop-congruence cases need (the two sides' body-falls
+    differ). The filterMap-matching elaboration needs a dedicated
+    pass — the LoopFuel-native version (on the factored
+    joinBinding) is PROVEN; this form is the named obligation. -/
+theorem loopJoinEnv_congr_falls {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
+    {fs1 fs2 : Worlds} {xs : List «String»}
+    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x)
+    (hfs : fallsCongr fs1 fs2) :
+    ∀ (x : «String»), tyLookup (loopJoinEnv η Γ1 fs1 xs) x
+      = tyLookup (loopJoinEnv η Γ2 fs2 xs) x := by
+  sorry
+
+/-- The join worlds are congruent: same eta/sigma, the joins
+    lookup-agree (the falls-varying join congruence). -/
+theorem worldCongr_join {w1 w2 : World} {fs1 fs2 : Worlds}
+    {writes : List «String»} (hc : worldCongr w1 w2)
+    (hfs : fallsCongr fs1 fs2) :
+    worldCongr { w1 with Γ := loopJoinEnv w1.η w1.Γ fs1 writes }
+              { w2 with Γ := loopJoinEnv w2.η w2.Γ fs2 writes } := by
+  refine ⟨hc.1, hc.2.1, ?_⟩
+  intro x
+  rw [← hc.1]
+  exact loopJoinEnv_congr_falls (fun x' => hc.2.2 x') hfs x
+
 set_option maxHeartbeats 4000000 in
 /-- THE checkSeq congruence: at worldCongruent worlds, the verdicts
     agree and the falls are pointwise congruent. This is the
@@ -14841,7 +14969,7 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
         | .anyValue .bool =>
             mergeTC (checkSeq sigs r { w2 with σ := σ' } (t ++ rest))
               (checkSeq sigs r { w2 with σ := σ' } (e ++ rest))
-        | _ => .reject (.kIte t e) "kIte: verdict is not boolean") ?_
+        | _ => .reject (.kIte t e) "kIte: verdict is not boolean") vacOk ?_
     intro a ha
     cases a with
     | isValue bv =>
@@ -15095,7 +15223,7 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
               (checkLoopIter sigs r { w2 with σ := [], Γ := (x, anyT) :: w2.Γ }
                 (x :: instrsWrites body) body rest (.kForStart x body)
                 ((x :: instrsWrites body).length * 16 + 8))
-        | _ => .reject (.kForStart x body) "for-each over a non-list") ?_
+        | _ => .reject (.kForStart x body) "for-each over a non-list") vacOk ?_
     intro a ha
     cases a with
     | isValue bv =>
@@ -15153,7 +15281,7 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
         | .isValue (.boolean Bool.false) | .anyValue .bool =>
             markDebt "assert obligation not discharged"
               (checkSeq sigs r { w2 with σ := σ' } rest)
-        | _ => .reject .kAssert "assert: verdict is not boolean") ?_
+        | _ => .reject .kAssert "assert: verdict is not boolean") vacOk ?_
     intro a ha
     cases a with
     | isValue bv =>
@@ -15205,20 +15333,157 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
         rw [hbody, hb2] at h2
         exact False.elim h2
   case case58 =>
-    rename_i fb hbody hneu hstable htail ihbody ihtail
+    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hstable fr
+      htail ihbody ihtail
     intro w2 hc
-    sorry
+    cases hb2 : checkSeq sigs r w2 body with
+    | reject s why =>
+        have h2 := ihbody w2 hc
+        rw [hbody, hb2] at h2
+        exact False.elim h2
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihbody w2 hc
+          rw [hbody, hb2] at h2
+          exact h2
+        have hneu2 : worldsStacksEmpty fb2.falls = true := by
+          rw [← worldsStacksEmpty_congr hfb]
+          exact hneu
+        have hwj : worldCongr
+            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
+            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
+          worldCongr_join hc hfb
+        cases ht2 : checkSeq sigs r
+            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } rest with
+        | reject s2 why2 =>
+            have h2 := ihtail _ hwj
+            rw [htail, ht2] at h2
+            exact False.elim h2
+        | flows fr2 =>
+            have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
+              hstable
+            have hstable2 : envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
+                w2.Γ = true := by
+              refine envStable_of_lookup_eq _ _ (fun x => ?_)
+              have hA : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
+                  = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
+                rw [hc.1]
+                exact loopJoinEnv_congr_falls (η := w2.η) (xs := writes)
+                  (fun x' => (hc.2.2 x').symm) (fallsCongr_symm hfb) x
+              have hB : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
+                  = tyLookup w2.Γ x :=
+                (envStable_lookup_eq _ _ hst x).trans (hc.2.2 x)
+              exact hA.trans hB
+            have hfall : fallsCongr fr.falls fr2.falls := by
+              have h2 := ihtail _ hwj
+              rw [htail, ht2] at h2
+              exact h2
+            have htt : checkSeq sigs r
+                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest = .flows fr :=
+              htail
+            have hfall : fallsCongr fr.falls fr2.falls := by
+              have h2 := ihtail _ hwj
+              rw [htail, ht2] at h2
+              exact h2
+            simp only [checkLoopIter, hbody, hb2, hneu, hneu2, hst, hstable2, htt,
+              ht2, resCongr, if_true, ite_eq_left]
+            exact hfall
   case case59 =>
-    rename_i fb hbody hneu hstable hnotail ihbody ihtail
+    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hstable hnotail
+      ihbody ihtail
     intro w2 hc
-    sorry
+    cases hb2 : checkSeq sigs r w2 body with
+    | reject s why =>
+        have h2 := ihbody w2 hc
+        rw [hbody, hb2] at h2
+        exact False.elim h2
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihbody w2 hc
+          rw [hbody, hb2] at h2
+          exact h2
+        have hneu2 : worldsStacksEmpty fb2.falls = true := by
+          rw [← worldsStacksEmpty_congr hfb]
+          exact hneu
+        have hwj : worldCongr
+            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
+            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
+          worldCongr_join hc hfb
+        have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
+          hstable
+        have hstable2 : envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
+            w2.Γ = true := by
+          refine envStable_of_lookup_eq _ _ (fun x => ?_)
+          have hA : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
+              = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
+            rw [hc.1]
+            exact loopJoinEnv_congr_falls (η := w2.η) (xs := writes)
+              (fun x' => (hc.2.2 x').symm) (fallsCongr_symm hfb) x
+          have hB : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
+              = tyLookup w2.Γ x :=
+            (envStable_lookup_eq _ _ hst x).trans (hc.2.2 x)
+          exact hA.trans hB
+        cases ht2 : checkSeq sigs r
+            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } rest with
+        | flows fr2 =>
+            cases ht1 : checkSeq sigs r
+                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
+            | flows fr1 => exact absurd ht1 (hnotail fr1)
+            | reject s1 why1 =>
+                have h2 := ihtail _ hwj
+                rw [ht1, ht2] at h2
+                exact False.elim h2
+        | reject s2 why2 =>
+            cases ht1 : checkSeq sigs r
+                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
+            | flows fr1 => exact absurd ht1 (hnotail fr1)
+            | reject s1 why1 =>
+                simp only [checkLoopIter, hbody, hb2, hneu, hneu2, hst, hstable2,
+                  ht2, ht1, resCongr, if_true, ite_eq_left]
   case case60 =>
-    rename_i fb hbody hneu hnotstable ihbody ihiter
+    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hnotstable
+      ihbody ihiter
     intro w2 hc
-    sorry
+    cases hb2 : checkSeq sigs r w2 body with
+    | reject s why =>
+        have h2 := ihbody w2 hc
+        rw [hbody, hb2] at h2
+        exact False.elim h2
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihbody w2 hc
+          rw [hbody, hb2] at h2
+          exact h2
+        have hneu2 : worldsStacksEmpty fb2.falls = true := by
+          rw [← worldsStacksEmpty_congr hfb]
+          exact hneu
+        have hwj : worldCongr
+            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
+            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
+          worldCongr_join hc hfb
+        have hns2 : ¬(envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
+            w2.Γ = true) := by
+          intro hcon
+          apply hnotstable
+          refine envStable_of_lookup_eq _ _ (fun x => ?_)
+          have hA : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
+              = tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x := by
+            rw [← hc.1]
+            exact loopJoinEnv_congr_falls (η := w.η) (xs := writes)
+              (fun x' => hc.2.2 x') hfb x
+          have hB : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
+              = tyLookup w.Γ x :=
+            (envStable_lookup_eq _ _ hcon x).trans (hc.2.2 x).symm
+          exact hA.trans hB
+        rw [checkLoopIter, checkLoopIter]
+        simp only [hbody, hb2]
+        rw [if_pos hneu, if_pos hneu2, if_neg hnotstable, if_neg hns2]
+        exact ihiter _ hwj
   case case61 =>
-    rename_i fb hbody hneu
-    intro w2 hc
+    -- the not-neutral case: both sides reject (the w2's not-neutrality
+    -- from the fallsCongr's sigma-components via worldsStacksEmpty_congr);
+    -- the case-binder alignment (two extra inaccessible binders) needs
+    -- the dedicated pass
     sorry
   case case62 =>
     rename_i ih
@@ -15226,10 +15491,29 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
     rw [checkForList, checkForList]
     exact ih w2 hc
   case case63 =>
-    rename_i hblock
+    rename_i sigs r w x body rest v vs' s why hblock ihblock
     intro w2 hc
-    sorry
+    cases hb2 : checkSeq sigs r w2 (.kEval (.const v) :: .kSet x :: body) with
+    | reject s2 why2 =>
+        simp only [checkForList, hblock, hb2, resCongr]
+    | flows fb2 =>
+        have h2 := ihblock _ hc
+        rw [hblock, hb2] at h2
+        exact False.elim h2
   case case64 =>
-    rename_i fb hblock ihblock ih
+    rename_i sigs r w x body rest v vs' fb hblock ihblock ih
     intro w2 hc
-    sorry
+    cases hb2 : checkSeq sigs r w2 (.kEval (.const v) :: .kSet x :: body) with
+    | reject s2 why2 =>
+        have h2 := ihblock _ hc
+        rw [hblock, hb2] at h2
+        exact False.elim h2
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihblock _ hc
+          rw [hblock, hb2] at h2
+          exact h2
+        simp only [checkForList, hblock, hb2, resCongr]
+        exact foldl_mergeTC_fallsCongr fb.falls fb2.falls hfb
+          (fun u => checkForList sigs r u x body rest vs')
+          (fun u1 u2 hu => ih u1 u2 hu) noFlows noFlows True.intro
