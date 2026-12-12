@@ -13904,7 +13904,43 @@ theorem forkTC_congr {site : Instr} {ws1 ws2 : Worlds} {k1 k2 : World → TCResu
                       (mergeTC_resCongr hacc (hk hu'))
           exact key (u :: fs) (u' :: fs') hws noFlows noFlows True.intro
 
-/-- Option-worlds congruence (step1's result shape). -/
+/-- The atom-fold's congruence (kIte/kAssert/kForStart): the same
+    fold list on both sides, the per-atom results congruent. -/
+theorem foldl_mergeTC_resCongr {a : Type} (ws : List a) (f1 f2 : a → TCResult)
+    (hf : ∀ x ∈ ws, resCongr (f1 x) (f2 x)) :
+    resCongr (ws.foldl (fun acc x => mergeTC acc (f1 x)) vacOk)
+      (ws.foldl (fun acc x => mergeTC acc (f2 x)) vacOk) := by
+  have key : ∀ (l : List a), (∀ x ∈ l, resCongr (f1 x) (f2 x)) →
+      ∀ acc1 acc2 : TCResult, resCongr acc1 acc2 →
+        resCongr (l.foldl (fun acc x => mergeTC acc (f1 x)) acc1)
+          (l.foldl (fun acc x => mergeTC acc (f2 x)) acc2) := by
+    intro l
+    induction l with
+    | nil => intro _ acc1 acc2 hacc; exact hacc
+    | cons x l' ih =>
+        intro hall acc1 acc2 hacc
+        exact ih (fun y hy => hall y (List.mem_cons.mpr (Or.inr hy)))
+          (mergeTC acc1 (f1 x)) (mergeTC acc2 (f2 x))
+          (mergeTC_resCongr hacc (hall x (List.mem_cons_self ..)))
+  exact key ws hf vacOk vacOk True.intro
+
+/-- The eta-preserving sigma-update's world congruence. -/
+theorem worldCongr_sigma_update {w1 w2 : World} (hc : worldCongr w1 w2)
+    (s : List Ty) :
+    worldCongr { w1 with σ := s } { w2 with σ := s } :=
+  ⟨hc.1, rfl, hc.2.2⟩
+
+/-- The sigma-push congruence (the kEval test arms). -/
+theorem worldCongr_push {w1 w2 : World} (hc : worldCongr w1 w2) (t : Ty) :
+    worldCongr { w1 with σ := t :: w1.σ } { w2 with σ := t :: w2.σ } :=
+  ⟨hc.1, by rw [hc.2.1], hc.2.2⟩
+
+/-- The sigma-push congruence with eta-dependent slot types. -/
+theorem worldCongr_push_eta {w1 w2 : World} (hc : worldCongr w1 w2) {t1 t2 : Ty}
+    (ht : t1 = t2) :
+    worldCongr { w1 with σ := t1 :: w1.σ } { w2 with σ := t2 :: w2.σ } :=
+  ⟨hc.1, by rw [ht, hc.2.1], hc.2.2⟩
+
 def optWorldsCongr (o1 o2 : Option Worlds) : Prop :=
   match o1, o2 with
   | some ws1, some ws2 => fallsCongr ws1 ws2
@@ -14055,6 +14091,16 @@ theorem step1_congr {sigs : SigTable} {i : Instr} {w1 w2 : World}
       simp only [step1]
       exact ⟨⟨hη, hσ, hΓ⟩, True.intro⟩
 
+
+/-- The step1-congruence bridge: both steps answer with lists, and
+    the lists are fallsCongruent. -/
+theorem fallsCongr_of_step1_congr {sigs : SigTable} {i : Instr} {w1 w2 : World}
+    {ws1 ws2 : Worlds} (hc : worldCongr w1 w2)
+    (h1 : step1 sigs i w1 = some ws1) (h2 : step1 sigs i w2 = some ws2) :
+    fallsCongr ws1 ws2 := by
+  have h : optWorldsCongr (step1 sigs i w1) (step1 sigs i w2) := step1_congr hc
+  rw [h1, h2] at h
+  exact h
 theorem markThrow_falls_eta {X : HeapCallableTy} (sigs : SigTable) (ex : Expr)
     (res : TCResult) (h : ∀ v ∈ fallsOf res, v.η = X) :
     ∀ v ∈ fallsOf (markThrow sigs ex res), v.η = X := by
@@ -14731,3 +14777,459 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     · intro u hu v2 hv2
       have hueta : u.η = w.η := ih2 u (by rw [hblock]; exact hu)
       exact (ih1 u v2 hv2).trans hueta
+
+set_option maxHeartbeats 4000000 in
+/-- THE checkSeq congruence: at worldCongruent worlds, the verdicts
+    agree and the falls are pointwise congruent. This is the
+    closedness/domination route's core (the fuel dominations' same-
+    shape worlds) and the relational strengthening of the eta layer. -/
+theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List Instr) :
+    ∀ (w2 : World), worldCongr w1 w2 →
+      resCongr (checkSeq sigs r w1 seq) (checkSeq sigs r w2 seq) := by
+  induction sigs, r, w1, seq using checkSeq.induct
+  case motive2 => rename_i sigs r w1 writes body rest site fuel; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkLoopIter sigs r w1 writes body rest site fuel) (checkLoopIter sigs r w2 writes body rest site fuel) : Prop)
+  case motive3 => rename_i sigs r w1 x body rest elems; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkForList sigs r w1 x body rest elems) (checkForList sigs r w2 x body rest elems) : Prop)
+  case case1 =>
+    rename_i sigs r w
+    intro w2 hc
+    simp only [checkSeq, fallsCongr]
+    exact ⟨hc, True.intro⟩
+  case case2 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, htm]
+    exact True.intro
+  case case3 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, htm]
+    exact True.intro
+  case case4 =>
+    rename_i sigs r w tail hσ
+    intro w2 hc
+    have hσ2 : w2.σ = [] := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, resCongr]
+  case case5 =>
+    rename_i sigs r w t e rest hσ
+    intro w2 hc
+    have hσ2 : w2.σ = [] := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, resCongr]
+  case case6 =>
+    rename_i sigs r w t e rest ts σ' hσ ih2 ih1
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, resCongr]
+    refine foldl_mergeTC_resCongr ts
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) =>
+            checkSeq sigs r { w with σ := σ' } (t ++ rest)
+        | .isValue (.boolean Bool.false) =>
+            checkSeq sigs r { w with σ := σ' } (e ++ rest)
+        | .anyValue .bool =>
+            mergeTC (checkSeq sigs r { w with σ := σ' } (t ++ rest))
+              (checkSeq sigs r { w with σ := σ' } (e ++ rest))
+        | _ => .reject (.kIte t e) "kIte: verdict is not boolean")
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) =>
+            checkSeq sigs r { w2 with σ := σ' } (t ++ rest)
+        | .isValue (.boolean Bool.false) =>
+            checkSeq sigs r { w2 with σ := σ' } (e ++ rest)
+        | .anyValue .bool =>
+            mergeTC (checkSeq sigs r { w2 with σ := σ' } (t ++ rest))
+              (checkSeq sigs r { w2 with σ := σ' } (e ++ rest))
+        | _ => .reject (.kIte t e) "kIte: verdict is not boolean") ?_
+    intro a ha
+    cases a with
+    | isValue bv =>
+        cases bv with
+        | boolean b =>
+            cases b with
+            | true => exact ih2 _ (worldCongr_sigma_update hc σ')
+            | false => exact ih1 _ (worldCongr_sigma_update hc σ')
+        | undefined | null | listV _ | number _ | str _ | obj _
+        | descV _ | compl _ _ => exact True.intro
+    | anyValue c =>
+        cases c with
+        | bool =>
+            exact mergeTC_resCongr (ih2 _ (worldCongr_sigma_update hc σ'))
+              (ih1 _ (worldCongr_sigma_update hc σ'))
+        | _ => exact True.intro
+    | complN _ | complT | desc _ | notPresent => exact True.intro
+  case case7 =>
+    rename_i sigs r w x rest hnone ih
+    intro w2 hc
+    have hnone2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hnone
+    simp only [checkSeq, hnone, hnone2, resCongr]
+    exact ih _ (worldCongr_push hc _)
+  case case8 =>
+    rename_i sigs r w x rest S hsome ih
+    intro w2 hc
+    have hsome2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hsome
+    simp only [checkSeq, hsome, hsome2, resCongr]
+    exact forkTC_congr (split1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
+  case case9 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case10 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case11 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case12 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case13 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case14 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case15 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case16 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case17 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case18 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case19 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case20 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case21 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case22 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case23 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case24 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case25 =>
+    rename_i hguard ih
+    intro w2 hc
+    rw [checkSeq, checkSeq, if_pos hguard, if_pos hguard]
+    exact ih w2 hc
+  case case26 =>
+    rename_i hguard hnone
+    intro w2 hc
+    have hnone2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hnone
+    simp only [checkSeq, if_neg hguard, hnone, hnone2, resCongr]
+  case case27 =>
+    rename_i sigs r w b f x rest hnot S hsome ih
+    intro w2 hc
+    have hsome2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hsome
+    simp only [checkSeq, if_neg hnot, hsome, hsome2, resCongr]
+    exact markThrow_resCongr (ih _ (worldCongr_push_eta hc (by rw [hc.1])))
+  case case28 => sorry
+  case case29 =>
+    rename_i hnone
+    intro w2 hc
+    have hnone2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hnone
+    simp only [checkSeq, hnone, hnone2, resCongr]
+  case case30 =>
+    rename_i hsome ih
+    intro w2 hc
+    have hsome2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hsome
+    simp only [checkSeq, hsome, hsome2, resCongr]
+    exact markThrow_resCongr (ih _ (worldCongr_push_eta hc (by rw [hc.1])))
+  case case31 =>
+    rename_i sigs r w x rest f b dec hsome ih
+    intro w2 hc
+    have hsome2 : predDecide w2.η f = some dec := hc.1 ▸ hsome
+    simp only [checkSeq, hsome, hsome2, resCongr]
+    exact forkTC_congr (splitP1Und_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
+  case case32 =>
+    rename_i sigs r w x rest f b hdec hnone
+    intro w2 hc
+    have hnone2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hnone
+    have hdec2 : predDecide w2.η f = none := hc.1 ▸ hdec
+    simp only [checkSeq, hdec, hdec2, hnone, hnone2, resCongr]
+  case case33 =>
+    rename_i x rest f b hdec S hsome ih
+    intro w2 hc
+    have hsome2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hsome
+    have hdec2 : predDecide w2.η f = none := hc.1 ▸ hdec
+    simp only [checkSeq, hdec, hdec2, hsome, hsome2, resCongr]
+    exact ih _ (worldCongr_push hc _)
+  case case34 =>
+    rename_i sigs r w x rest dec hsome ih
+    intro w2 hc
+    simp only [checkSeq, hsome, resCongr]
+    exact forkTC_congr (splitP1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
+  case case35 =>
+    rename_i sigs r w x rest hdec hnone
+    intro w2 hc
+    have hdec2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hdec
+    simp only [checkSeq, hdec, hdec2, hnone, resCongr]
+  case case36 =>
+    rename_i sigs r w x rest S hlook hdec ih
+    intro w2 hc
+    have hlook2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hlook
+    simp only [checkSeq, hdec, hlook, hlook2, resCongr]
+    exact ih _ (worldCongr_push hc _)
+  case case37 =>
+    rename_i sigs r w x rest dec hsome ih
+    intro w2 hc
+    simp only [checkSeq, hsome, resCongr]
+    exact forkTC_congr (splitP1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
+  case case38 =>
+    rename_i sigs r w x rest hdec hnone
+    intro w2 hc
+    have hdec2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hdec
+    simp only [checkSeq, hdec, hdec2, hnone, resCongr]
+  case case39 =>
+    rename_i sigs r w x rest S hlook hdec ih
+    intro w2 hc
+    have hlook2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hlook
+    simp only [checkSeq, hdec, hlook, hlook2, resCongr]
+    exact ih _ (worldCongr_push hc _)
+  case case40 =>
+    rename_i sigs r w x p rest ps htest hpred hnormal hthrow ih
+    intro w2 hc
+    simp only [checkSeq, htest, resCongr]
+    exact forkTC_congr (split1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
+  case case41 =>
+    rename_i sigs r w x p rest htest hlook hpred hnormal hthrow
+    intro w2 hc
+    have hlook2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hlook
+    simp only [checkSeq, htest, hlook, hlook2, resCongr]
+  case case42 =>
+    rename_i sigs r w x p rest htest S hlook hpred hnormal hthrow ih
+    intro w2 hc
+    have hlook2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hlook
+    simp only [checkSeq, htest, hlook, hlook2, resCongr]
+    exact ih _ (worldCongr_push hc _)
+  case case43 =>
+    rename_i sigs r w c body rest hpop
+    intro w2 hc
+    have hpop2 : popTy [VTy.anyValue Ctor.bool] w2.σ = none := hc.2.1 ▸ hpop
+    simp only [checkSeq, hpop, hpop2, resCongr]
+  case case44 =>
+    rename_i sigs r w c body rest hpop hnil
+    intro w2 hc
+    have hpop2 : popTy [VTy.anyValue Ctor.bool] w2.σ = some [] := hc.2.1 ▸ hpop
+    have hnil2 : w2.σ = [] := hc.2.1 ▸ hnil
+    simp only [checkSeq, hpop, hpop2, hnil, hnil2, resCongr]
+    exact True.intro
+  case case45 => sorry
+  case case46 =>
+    rename_i sigs r w c body rest hpop
+    intro w2 hc
+    have hpop2 := hc.2.1 ▸ hpop
+    simp only [checkSeq, hpop, hpop2, resCongr]
+  case case47 =>
+    rename_i sigs r w x body rest hpop
+    intro w2 hc
+    have hpop2 : popA (.anyValue Ctor.list) w2.σ = none := hc.2.1 ▸ hpop
+    simp only [checkSeq, hpop, hpop2, resCongr]
+  case case48 =>
+    rename_i sigs r w x body rest hpop ts σ' hσ w₀ ih3 ih2 ih1
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    have hpop' : popA (VTy.anyValue Ctor.list) (ts :: σ') = some [] := hσ ▸ hpop
+    simp only [checkSeq, hpop', hσ, hσ2, resCongr]
+    refine foldl_mergeTC_resCongr ts
+      (fun a =>
+        match a with
+        | .isValue (.listV vs) =>
+            checkForList sigs r { w with σ := [] } x body rest vs
+        | .anyValue .list =>
+            mergeTC (checkSeq sigs r { w with σ := [] } rest)
+              (checkLoopIter sigs r { w with σ := [], Γ := (x, anyT) :: w.Γ }
+                (x :: instrsWrites body) body rest (.kForStart x body)
+                ((x :: instrsWrites body).length * 16 + 8))
+        | _ => .reject (.kForStart x body) "for-each over a non-list")
+      (fun a =>
+        match a with
+        | .isValue (.listV vs) =>
+            checkForList sigs r { w2 with σ := [] } x body rest vs
+        | .anyValue .list =>
+            mergeTC (checkSeq sigs r { w2 with σ := [] } rest)
+              (checkLoopIter sigs r { w2 with σ := [], Γ := (x, anyT) :: w2.Γ }
+                (x :: instrsWrites body) body rest (.kForStart x body)
+                ((x :: instrsWrites body).length * 16 + 8))
+        | _ => .reject (.kForStart x body) "for-each over a non-list") ?_
+    intro a ha
+    cases a with
+    | isValue bv =>
+        cases bv with
+        | listV vs => exact ih3 _ _ (worldCongr_sigma_update hc [])
+        | undefined | null | boolean _ | number _ | str _ | obj _
+        | descV _ | compl _ _ => exact True.intro
+    | anyValue c =>
+        cases c with
+        | list =>
+            exact mergeTC_resCongr (ih2 _ (worldCongr_sigma_update hc []))
+              (ih1 _ (worldCongr_bind x anyT (worldCongr_sigma_update hc [])))
+        | _ => exact True.intro
+    | complN _ | complT | desc _ | notPresent => exact True.intro
+  case case49 =>
+    rename_i hpop hnil
+    intro w2 hc
+    have hpop2 : popA (VTy.anyValue Ctor.list) w2.σ = some [] := hc.2.1 ▸ hpop
+    have hnil2 : w2.σ = [] := hc.2.1 ▸ hnil
+    simp only [checkSeq, hpop, hpop2, hnil, hnil2, resCongr]
+    exact True.intro
+  case case50 =>
+    rename_i sigs r w x body rest hpop
+    intro w2 hc
+    have hpop2 := hc.2.1 ▸ hpop
+    simp only [checkSeq, hpop, hpop2, resCongr]
+  case case51 =>
+    rename_i sigs r w x elems body rest ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case52 =>
+    rename_i sigs r w rest hσ
+    intro w2 hc
+    have hσ2 : w2.σ = [] := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, resCongr]
+  case case53 =>
+    rename_i sigs r w rest ts σ' hσ ih1
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, resCongr]
+    refine foldl_mergeTC_resCongr ts
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) =>
+            checkSeq sigs r { w with σ := σ' } rest
+        | .isValue (.boolean Bool.false) | .anyValue .bool =>
+            markDebt "assert obligation not discharged"
+              (checkSeq sigs r { w with σ := σ' } rest)
+        | _ => .reject .kAssert "assert: verdict is not boolean")
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) =>
+            checkSeq sigs r { w2 with σ := σ' } rest
+        | .isValue (.boolean Bool.false) | .anyValue .bool =>
+            markDebt "assert obligation not discharged"
+              (checkSeq sigs r { w2 with σ := σ' } rest)
+        | _ => .reject .kAssert "assert: verdict is not boolean") ?_
+    intro a ha
+    cases a with
+    | isValue bv =>
+        cases bv with
+        | boolean b =>
+            cases b with
+            | true => exact ih1 _ (worldCongr_sigma_update hc σ')
+            | false => exact markDebt_resCongr (ih1 _ (worldCongr_sigma_update hc σ'))
+        | undefined | null | listV _ | number _ | str _ | obj _
+        | descV _ | compl _ _ => exact True.intro
+    | anyValue c =>
+        cases c with
+        | bool => exact markDebt_resCongr (ih1 _ (worldCongr_sigma_update hc σ'))
+        | _ => exact True.intro
+    | complN _ | complT | desc _ | notPresent => exact True.intro
+  case case54 =>
+    rename_i hstep
+    intro w2 hc
+    simp only [checkSeq, hstep]
+    cases hs2 : step1 _ _ w2 with
+    | none => simp only [hs2, resCongr]
+    | some ws2 =>
+        exact absurd (step1_congr hc) (by
+          rw [hstep, hs2]
+          simp [optWorldsCongr])
+  case case55 =>
+    rename_i hstep ih
+    intro w2 hc
+    simp only [checkSeq, hstep]
+    cases hs2 : step1 _ _ w2 with
+    | none =>
+        exact absurd (step1_congr hc) (by
+          rw [hstep, hs2]
+          simp [optWorldsCongr])
+    | some ws2 =>
+        exact forkTC_congr (fallsCongr_of_step1_congr hc hstep hs2)
+          (fun {u1 u2} hu => ih u1 u2 hu)
+  case case56 =>
+    intro w2 hc
+    simp only [checkLoopIter, resCongr]
+  case case57 =>
+    rename_i hbody ih
+    intro w2 hc
+    simp only [checkLoopIter, hbody]
+    cases hb2 : checkSeq _ _ w2 _ with
+    | reject s2 why2 => simp only [hb2, resCongr]
+    | flows fb =>
+        have h2 := ih w2 hc
+        rw [hbody, hb2] at h2
+        exact False.elim h2
+  case case58 =>
+    rename_i fb hbody hneu hstable htail ihbody ihtail
+    intro w2 hc
+    sorry
+  case case59 =>
+    rename_i fb hbody hneu hstable hnotail ihbody ihtail
+    intro w2 hc
+    sorry
+  case case60 =>
+    rename_i fb hbody hneu hnotstable ihbody ihiter
+    intro w2 hc
+    sorry
+  case case61 =>
+    rename_i fb hbody hneu
+    intro w2 hc
+    sorry
+  case case62 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkForList, checkForList]
+    exact ih w2 hc
+  case case63 =>
+    rename_i hblock
+    intro w2 hc
+    sorry
+  case case64 =>
+    rename_i fb hblock ihblock ih
+    intro w2 hc
+    sorry
