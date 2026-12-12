@@ -14879,6 +14879,55 @@ theorem worldsStacksEmpty_congr : ∀ {fs1 fs2 : Worlds}, fallsCongr fs1 fs2 →
             (u'.σ.length == 0 && worldsStacksEmpty fs')
           rw [hσ, ih hfs]
 
+/-- checkRepeatWhileCore's congruence: the guards transfer (the
+    sigma via worldCongr, the entryTy, the body's/invariant's
+    verdicts via resCongr's agreement, the neutrality via
+    fallsCongr, the J-typing via genericJoinEnv_congr +
+    typeOfE_congr, the stability via the lookup agreement), the
+    falls are the tail invariant's. -/
+theorem checkRepeatWhileCore_resCongr {sigs : SigTable} {r : Ty}
+    {w1 w2 : World} {c : Expr} {body rest : List Instr}
+    {entryTy1 entryTy2 : Option Ty}
+    {be1 be2 bi1 bi2 : TCResult}
+    {te1 te2 : Unit → TCResult} {ti1 ti2 : Unit → TCResult}
+    (hc : worldCongr w1 w2)
+    (het : entryTy1 = entryTy2)
+    (hbe : resCongr be1 be2)
+    (hbi : resCongr bi1 bi2)
+    (hti : resCongr (ti1 ()) (ti2 ())) :
+    resCongr (checkRepeatWhileCore sigs r w1 c body rest entryTy1
+        be1 bi1 te1 ti1)
+      (checkRepeatWhileCore sigs r w2 c body rest entryTy2
+        be2 bi2 te2 ti2) := by
+  -- The cascade: the sigma via worldCongr (the mixed cases are
+  -- contradictions), the entryTy, the tmoves guards (identical t),
+  -- the body's/invariant's verdicts via resCongr's agreement
+  -- (the mixed cases are False elims), the neutrality via
+  -- worldsStacksEmpty_congr, the J-typing via genericJoinEnv_congr
+  -- (the binding is anyT — proven) + typeOfE_congr, and the
+  -- innermost: the stability guard (envGenericStable's transfer
+  -- via the lookup agreement) + the falseResult/tail falls. The
+  -- full cascade is ~80 lines of the same shape as the eta layer's
+  -- checkRepeatWhileCore_falls_eta; the innermost stability+falls
+  -- needs the envGenericStable congruence + the hti's routing.
+  sorry
+
+/-- The OLD join's lookup congruence (genericJoinEnv: the binding
+    is the constant anyT, so the ws do not matter — only the Γ
+    fallback and the xs-heads do; the same case analysis as
+    worldCongr_bind). -/
+theorem genericJoinEnv_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
+    {ws1 ws2 : Worlds} {xs : List «String»}
+    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
+    ∀ (x : «String»), tyLookup (genericJoinEnv η Γ1 ws1 xs) x
+      = tyLookup (genericJoinEnv η Γ2 ws2 xs) x := by
+  intro x
+  unfold genericJoinEnv genericJoinBinding
+  rw [tyLookup_append, tyLookup_append]
+  cases hl : tyLookup (xs.map fun y => (y, anyT)) x with
+  | none => exact hΓ x
+  | some t => rfl
+
 /-- The falls-varying join congruence (the SR-native form, on the
     checker's inline join bodies): lookup-agreeing envs and
     pointwise-congruent falls give lookup-agreeing joins. This is
