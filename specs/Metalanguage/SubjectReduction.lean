@@ -13872,7 +13872,13 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     rw [checkSeq, hdec, hsome] at hv
     exact ih v hv
-  case case34 => sorry
+  case case34 =>
+    rename_i x rest dec hsome ih
+    intro v hv
+    rw [checkSeq, hsome] at hv
+    exact forkTC_falls_eta (Instr.kTestVar x (Prim.pIsNormalC))
+      _ _ (splitP1_worlds_eta x dec _)
+      (fun u hu v hv => (ih u v hv).trans (splitP1_worlds_eta x dec _ u hu)) v hv
   case case35 => sorry
   case case36 => sorry
   case case37 => sorry
