@@ -8911,11 +8911,72 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
     intro w' h
     simp [checkSeq, specLe, *]
   case case48 => sorry
-  case case49 => sorry
-  case case50 => sorry
-  case case51 => sorry
-  case case52 => sorry
-  case case53 => sorry
+  case case49 =>
+    rename_i sigs r w x body rest hpop hσ
+    intro w' h
+    simp only [checkSeq, hσ, popA, popTy]
+    exact trivial
+  case case50 =>
+    rename_i sigs r w x body rest hd tl hpop
+    intro w' h
+    simp only [checkSeq, hpop]
+    exact trivial
+  case case51 =>
+    rename_i sigs r w x elems body rest ih
+    intro w' hw
+    simp only [checkSeq]
+    exact ih hsc w' hw
+  case case52 =>
+    rename_i sigs r w rest hσ
+    intro w' hw
+    simp only [checkSeq, hσ]
+    exact trivial
+  case case53 =>
+    rename_i sigs r w rest ts σ' hσ ih1
+    intro w' hw
+    obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := hw
+    have hworld : worldLe w' w := ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩
+    rw [hσ] at hσle
+    rw [hσ] at hcovσ
+    cases hσ' : w'.σ with
+    | nil => rw [hσ'] at hσle; cases hσle
+    | cons t' σ'' =>
+        rw [hσ'] at hσle
+        rw [hσ'] at hcovσ
+        obtain ⟨hslot, hσ''le⟩ := hσle
+        obtain ⟨-, hcovσ''⟩ := hcovσ
+        have hbr : worldLe { w' with σ := σ'' } { w with σ := σ' } :=
+          ⟨hη, hΓ, hσ''le, hcovΓ, hcovσ''⟩
+        have hpt : specLe (checkSeq sigs r { w' with σ := σ'' } rest)
+            (checkSeq sigs r { w with σ := σ' } rest) := ih1 hsc _ hbr
+        have hmate : ∀ b ∈ t', ∃ a ∈ ts, tmovesV b a = Bool.true :=
+          tyLe_cov_atoms hslot.1
+        cases hc : ts.foldl
+            (fun acc a => mergeTC acc (assertVerdict sigs r rest σ' w a)) vacOk with
+        | reject s why =>
+            simp only [checkSeq, hσ, hσ']
+            change specLe
+              (t'.foldl (fun acc a =>
+                mergeTC acc (assertVerdict sigs r rest σ'' w' a)) vacOk)
+              (ts.foldl (fun acc a =>
+                mergeTC acc (assertVerdict sigs r rest σ' w a)) vacOk)
+            rw [hc]
+            exact trivial
+        | flows fr =>
+            obtain ⟨fr', hfr', hcov⟩ :=
+              fold_specLe_vac (J := fun a => assertVerdict sigs r rest σ' w a)
+                (J' := fun a => assertVerdict sigs r rest σ'' w' a)
+                (R := fun b a => tmovesV b a = Bool.true)
+                ts t' fr hmate
+                (fun b a hba => assertVerdict_spec sigs r rest hpt hba) hc
+            simp only [checkSeq, hσ, hσ']
+            change specLe
+              (t'.foldl (fun acc a =>
+                mergeTC acc (assertVerdict sigs r rest σ'' w' a)) vacOk)
+              (ts.foldl (fun acc a =>
+                mergeTC acc (assertVerdict sigs r rest σ' w a)) vacOk)
+            rw [hfr', hc]
+            exact hcov
   case case54 => sorry
   case case55 => sorry
   case case56 => sorry
