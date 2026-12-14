@@ -13516,6 +13516,15 @@ theorem markThrow_falls_eta {X : HeapCallableTy} (sigs : SigTable) (ex : Expr)
   | reject s why => intro v hv; exact absurd hv (by simp [fallsOf])
   | flows fr => exact h
 
+/-- markDebt preserves the falls' eta (it only touches assumes). -/
+theorem markDebt_falls_eta {X : HeapCallableTy} (why : «String») (res : TCResult)
+    (h : ∀ v ∈ fallsOf res, v.η = X) :
+    ∀ v ∈ fallsOf (markDebt why res), v.η = X := by
+  unfold markDebt
+  cases res with
+  | reject s w => intro v hv; exact absurd hv (by simp [fallsOf])
+  | flows f => exact h
+
 /-- boolBranchTC preserves the falls' eta. -/
 theorem boolBranchTC_falls_eta {X : HeapCallableTy} (site : Instr) (ts : Ty)
     (tRes fRes : TCResult)
@@ -14016,8 +14025,49 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     simp only [checkSeq, hσ, fallsOf] at hv
     exact absurd hv (by simp)
   case case53 =>
-    intro v2 hv
-    sorry
+    rename_i sigs r w rest ts σ' hσ ih1
+    intro v hv
+    rw [checkSeq, hσ] at hv
+    dsimp only at hv
+    refine foldl_mergeTC_falls_eta (X := w.η) ts
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) => checkSeq sigs r { w with σ := σ' } rest
+        | .isValue (.boolean Bool.false) | .anyValue .bool =>
+            markDebt "assert obligation not discharged"
+              (checkSeq sigs r { w with σ := σ' } rest)
+        | _ => .reject .kAssert "assert: verdict is not boolean") vacOk ?_ ?_ v hv
+    · exact fun v' hv' => absurd hv' (by simp [fallsOf, vacOk])
+    · intro a ha v2 hv2
+      cases a with
+      | isValue vv =>
+          cases vv with
+          | boolean b =>
+              cases b with
+              | true => exact ih1 v2 hv2
+              | false => exact markDebt_falls_eta _ _ ih1 v2 hv2
+          | undefined => exact absurd hv2 (by simp [fallsOf])
+          | null => exact absurd hv2 (by simp [fallsOf])
+          | number _ => exact absurd hv2 (by simp [fallsOf])
+          | str _ => exact absurd hv2 (by simp [fallsOf])
+          | obj _ => exact absurd hv2 (by simp [fallsOf])
+          | descV _ => exact absurd hv2 (by simp [fallsOf])
+          | compl _ _ => exact absurd hv2 (by simp [fallsOf])
+          | listV _ => exact absurd hv2 (by simp [fallsOf])
+      | anyValue cc =>
+          cases cc with
+          | bool => exact markDebt_falls_eta _ _ ih1 v2 hv2
+          | undef => exact absurd hv2 (by simp [fallsOf])
+          | null => exact absurd hv2 (by simp [fallsOf])
+          | num => exact absurd hv2 (by simp [fallsOf])
+          | str => exact absurd hv2 (by simp [fallsOf])
+          | obj _ => exact absurd hv2 (by simp [fallsOf])
+          | desc => exact absurd hv2 (by simp [fallsOf])
+          | list => exact absurd hv2 (by simp [fallsOf])
+      | complN _ => exact absurd hv2 (by simp [fallsOf])
+      | complT => exact absurd hv2 (by simp [fallsOf])
+      | desc _ => exact absurd hv2 (by simp [fallsOf])
+      | notPresent => exact absurd hv2 (by simp [fallsOf])
   case case54 =>
     rename_i sigs r w i rest hstep
     intro v hv
