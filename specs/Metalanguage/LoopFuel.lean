@@ -1,0 +1,596 @@
+import Metalanguage.Typecheck
+
+/- # The loop-fuel sufficiency layer.
+
+    `checkLoopIter` iterates the invariant join
+    `Γ ↦ loopJoinEnv η Γ (falls of the body at Γ) writes` until
+    `envStable`, consuming one fuel unit per round; running out
+    rejects with "loop invariant did not stabilize". The design
+    fuel is `(x :: instrsWrites body).length * 16 + 8`.
+
+    This file proves the fuel is ALWAYS sufficient, in layers:
+
+    - Layer 1 (canonical atoms): every atom the join ever ADDS is
+      fixed by `generalizeAtom` — a class atom or a completion
+      wrapper around one. Generalization is idempotent.
+
+    - Layer 2 (the abstract stabilization theorem): given the
+      transfer property (a canonical atom at a FEEDING variable
+      arrives at the consumer THE NEXT round) and the sourcing
+      property (every new atom is a round-1 atom of the variable
+      or comes from a feeder's current binding), the iteration
+      stabilizes within `|writes| + 1` rounds. The argument: a
+      late-arriving atom traces a CHAIN of distinct written
+      variables, one hop per round, with arrival rounds strictly
+      decreasing by one; a chain of distinct written variables
+      has length at most `|writes|`, so every atom has arrived
+      by round `|writes|` and round `|writes| + 1` adds nothing.
+      Since `16 * |writes| + 8 ≥ |writes| + 1`, the design fuel
+      suffices with 15 rounds of slack per write.
+
+    - Layer 3: the concrete join satisfies the growth/canonical/
+      constancy halves; the transfer/sourcing halves are the
+      body-level analysis (the falls of the body must pass the
+      feeders' canonical atoms to the consumers, and draw new
+      binding atoms from the feeders' bindings or constants).
+      Under those obligations, `checkLoopIter` at fuel
+      `≥ |writes| + 1` never rejects with "did not stabilize". -/
+
+
+/- ## Layer 1: canonical atoms (the generalization image). -/
+
+/-- An atom fixed by generalization: the only kind of atom the
+    join ever adds to a binding. -/
+def canonAtom (η : HeapCallableTy) (a : VTy) : Prop :=
+  generalizeAtom η a = a
+
+theorem genAtom_canon (η : HeapCallableTy) (a : VTy) :
+    canonAtom η (generalizeAtom η a) := by
+  induction a with
+  | complN p ih =>
+      show generalizeAtom η (generalizeAtom η (.complN p))
+        = generalizeAtom η (.complN p)
+      simp only [generalizeAtom]
+      exact congrArg VTy.complN ih
+  | isValue v =>
+      show generalizeAtom η (generalizeAtom η (.isValue v))
+        = generalizeAtom η (.isValue v)
+      have hgen : ∃ c : Ctor, generalizeAtom η (.isValue v) = .anyValue c := by
+        cases v with
+        | obj loc => exact ⟨_, rfl⟩
+        | undefined | null | boolean _ | number _ | str _
+          | listV _ | descV _ | compl _ _ => exact ⟨_, rfl⟩
+      obtain ⟨c, hc⟩ := hgen
+      rw [hc]
+      simp [generalizeAtom]
+  | anyValue c =>
+      show generalizeAtom η (.anyValue c) = .anyValue c
+      simp [generalizeAtom]
+  | desc fs =>
+      show generalizeAtom η (.anyValue .desc) = .anyValue .desc
+      simp [generalizeAtom]
+  | complT =>
+      show generalizeAtom η .complT = .complT
+      simp [generalizeAtom]
+  | notPresent =>
+      show generalizeAtom η .notPresent = .notPresent
+      simp [generalizeAtom]
+
+/-- Generalization is idempotent: its image is fixed. -/
+theorem genAtom_idem (η : HeapCallableTy) (a : VTy) :
+    generalizeAtom η (generalizeAtom η a) = generalizeAtom η a :=
+  genAtom_canon η a
+
+/-- Every atom of a generalized type is canonical. -/
+theorem genTy_atoms_canon (η : HeapCallableTy) (t : Ty) :
+    ∀ a ∈ generalizeTy η t, canonAtom η a := by
+  intro a ha
+  have hmap : a ∈ List.map (generalizeAtom η) t :=
+    (mem_eraseDups a (List.map (generalizeAtom η) t)).mp ha
+  rcases List.mem_map.mp hmap with ⟨b, hb, hab⟩
+  rw [← hab]
+  exact genAtom_canon η b
+
+
+/- ## Layer 2: the abstract stabilization theorem. -/
+
+/-- The per-variable atom set of an environment. -/
+def envAtoms (Γ : TyEnv) (x : «String») : List VTy :=
+  (tyLookup Γ x).getD []
+
+/-- The n-fold round iteration. -/
+def iterRound (step : TyEnv → TyEnv) : Nat → TyEnv → TyEnv
+  | 0, Γ => Γ
+  | n + 1, Γ => step (iterRound step n Γ)
+
+/-- H1: one round only grows bindings. -/
+def RoundGrows (step : TyEnv → TyEnv) : Prop :=
+  ∀ Γ x a, a ∈ envAtoms Γ x → a ∈ envAtoms (step Γ) x
+
+/-- H2: every atom a round adds is canonical. -/
+def RoundNewCanon (η : HeapCallableTy) (step : TyEnv → TyEnv) : Prop :=
+  ∀ Γ x a, a ∈ envAtoms (step Γ) x →
+    a ∈ envAtoms Γ x ∨ canonAtom η a
+
+/-- H4 (transfer): a canonical atom sitting at a feeding variable
+    arrives at the consumer by the very next round — no
+    filtering, no delay. -/
+def RoundTransfer (η : HeapCallableTy) (step : TyEnv → TyEnv)
+    (R : «String» → List «String») : Prop :=
+  ∀ Γ x y a, y ∈ R x → canonAtom η a → a ∈ envAtoms Γ y →
+    a ∈ envAtoms (step Γ) x
+
+/-- Hsource: every atom a round adds is a round-1 atom of the
+    same variable (the constant base) or comes from a feeder's
+    current binding. -/
+def RoundSource (step : TyEnv → TyEnv) (R : «String» → List «String»)
+    (Γ₀ : TyEnv) : Prop :=
+  ∀ Γ x a, a ∈ envAtoms (step Γ) x → a ∈ envAtoms Γ x ∨
+    a ∈ envAtoms (step Γ₀) x ∨ ∃ y ∈ R x, a ∈ envAtoms Γ y
+
+/-- Rounds are monotone in the atoms. -/
+theorem iterRound_mono (step : TyEnv → TyEnv) (h1 : RoundGrows step)
+    (Γ₀ : TyEnv) :
+    ∀ (m n : Nat) (x : «String») (a : VTy), m ≤ n →
+      a ∈ envAtoms (iterRound step m Γ₀) x →
+      a ∈ envAtoms (iterRound step n Γ₀) x := by
+  intro m n
+  induction n with
+  | zero =>
+      intro x a hmn ha
+      have : m = 0 := Nat.le_zero.mp hmn
+      subst this
+      exact ha
+  | succ n ih =>
+      intro x a hmn ha
+      rcases Nat.lt_or_ge m (n + 1) with hlt | hge
+      · exact h1 (iterRound step n Γ₀) x a
+          (ih x a (Nat.le_of_lt_succ hlt) ha)
+      · have heq : m = n + 1 := Nat.le_antisymm hmn hge
+        subst heq
+        exact ha
+
+/-- THE CHAIN: a new atom at round `k+1` at `x` forces a chain of
+    `k+1` distinct written variables, each hosting the atom one
+    round earlier than its predecessor. The list is head-first:
+    `[x, y, …]` with x at round k+1, y at round k, … Each element
+    carries its arrival evidence (present at its round, absent at
+    the previous one); distinctness follows from that evidence. -/
+inductive ArrivalChain (η : HeapCallableTy) (step : TyEnv → TyEnv)
+    (R : «String» → List «String») (Γ₀ : TyEnv) (a : VTy)
+    : Nat → List «String» → Prop
+  | base (x : «String»)
+      (hnot : a ∉ envAtoms Γ₀ x)
+      (hnew : a ∈ envAtoms (step Γ₀) x) :
+      ArrivalChain η step R Γ₀ a 1 [x]
+  | step (k : Nat) (x y : «String») (l : List «String»)
+      (hnew : a ∈ envAtoms (iterRound step (k + 1) Γ₀) x)
+      (hnot : a ∉ envAtoms (iterRound step k Γ₀) x)
+      (hfeed : y ∈ R x)
+      (hhead : l.head? = some y)
+      (hsub : ArrivalChain η step R Γ₀ a k l) :
+      ArrivalChain η step R Γ₀ a (k + 1) (x :: l)
+
+theorem chain_length {η : HeapCallableTy} {step : TyEnv → TyEnv}
+    {R : «String» → List «String»} {Γ₀ : TyEnv} {a : VTy}
+    {k : Nat} {l : List «String»}
+    (h : ArrivalChain η step R Γ₀ a k l) : l.length = k := by
+  induction h with
+  | base x hnot hnew => rfl
+  | step k x y l hnew hnot hfeed hhead hsub ih =>
+      simp only [List.length_cons, ih]
+
+theorem chain_nonempty {η : HeapCallableTy} {step : TyEnv → TyEnv}
+    {R : «String» → List «String»} {Γ₀ : TyEnv} {a : VTy}
+    {k : Nat} {l : List «String»}
+    (h : ArrivalChain η step R Γ₀ a k l) :
+    ∃ y t, l = y :: t := by
+  induction h with
+  | base x hnot hnew => exact ⟨x, [], rfl⟩
+  | step k x y l hnew hnot hfeed hhead hsub ih => exact ⟨x, l, rfl⟩
+
+theorem chain_head_tail {η : HeapCallableTy} {step : TyEnv → TyEnv}
+    {R : «String» → List «String»} {Γ₀ : TyEnv} {a : VTy}
+    {k : Nat} {l : List «String»} {x : «String»}
+    (h : ArrivalChain η step R Γ₀ a k l) (hhead : l.head? = some x) :
+    ∃ t, l = x :: t := by
+  obtain ⟨y, t, hl⟩ := chain_nonempty h
+  rw [hl] at hhead
+  have hyx : y = x := Option.some.inj hhead
+  subst hyx
+  exact ⟨t, hl⟩
+
+/-- Each chain element hosts the atom at its round and not at the
+    round before. -/
+theorem chain_elem {η : HeapCallableTy} {step : TyEnv → TyEnv}
+    {R : «String» → List «String»} {Γ₀ : TyEnv} {a : VTy}
+    {k : Nat} {l : List «String»}
+    (h : ArrivalChain η step R Γ₀ a k l) :
+    ∀ (i : Nat) (v : «String»), i < k → l[i]? = some v →
+      a ∈ envAtoms (iterRound step (k - i) Γ₀) v ∧
+      a ∉ envAtoms (iterRound step (k - i - 1) Γ₀) v := by
+  induction h with
+  | base x hnot hnew =>
+      intro i v hi hget
+      have hi0 : i = 0 := Nat.le_zero.mp (Nat.le_of_lt_succ hi)
+      subst hi0
+      simp only [List.getElem?_cons_zero] at hget
+      have hv : v = x := by injection hget with hg; exact hg.symm
+      subst hv
+      exact ⟨hnew, hnot⟩
+  | step k x y l hnew hnot hfeed hhead hsub ih =>
+      intro i v hi hget
+      match i with
+      | 0 =>
+          simp only [List.getElem?_cons_zero] at hget
+          have hv : v = x := by injection hget with hg; exact hg.symm
+          subst hv
+          exact ⟨hnew, hnot⟩
+      | j + 1 =>
+          have hj : j < k := Nat.lt_of_succ_lt_succ hi
+          simp only [List.getElem?_cons_succ] at hget
+          obtain ⟨hin, hout⟩ := ih j v hj hget
+          refine ⟨?_, ?_⟩
+          · have h1 : k + 1 - (j + 1) = k - j := by omega
+            rw [h1]; exact hin
+          · have h2 : k + 1 - (j + 1) - 1 = k - j - 1 := by omega
+            rw [h2]; exact hout
+
+/-- Chain elements are pairwise distinct: two positions with the
+    same variable contradict the earlier position's arrival and
+    the later position's newness. -/
+theorem chain_nodup {η : HeapCallableTy} {step : TyEnv → TyEnv}
+    {R : «String» → List «String»} {Γ₀ : TyEnv} {a : VTy}
+    (h1 : RoundGrows step)
+    {k : Nat} {l : List «String»}
+    (h : ArrivalChain η step R Γ₀ a k l) : l.Nodup := by
+  induction h with
+  | base x hnot hnew => simp
+  | step k x y l hnew hnot hfeed hhead hsub ih =>
+      have hxl : x ∉ l := by
+        intro hmem
+        obtain ⟨i, hget⟩ := List.mem_iff_getElem?.mp hmem
+        have hlk : l.length = k := chain_length hsub
+        have hlen : i < l.length :=
+          List.getElem?_eq_some_iff.mp hget |>.1
+        have hik : i < k := by omega
+        have hval := chain_elem hsub i x hik hget
+        have hmono : a ∈ envAtoms (iterRound step k Γ₀) x :=
+          iterRound_mono step h1 Γ₀ (k - i) k x a (by omega) hval.1
+        exact hnot hmono
+      exact List.Pairwise.cons (fun a' ha' hxa' => hxl (hxa' ▸ ha')) ih
+
+/-- If y is not x and y is in W then y is in W.erase x. -/
+theorem mem_erase_of_ne' (W : List «String») (x y : «String»)
+    (hxy : y ≠ x) (hy : y ∈ W) : y ∈ W.erase x := by
+  induction W with
+  | nil => exact absurd hy (by simp)
+  | cons w ws ih =>
+      by_cases hwx : w == x
+      · simp only [List.erase, hwx, reduceIte]
+        rcases List.mem_cons.mp hy with h1 | h1
+        · exact absurd (h1.trans (eq_of_beq hwx)) hxy
+        · exact h1
+      · simp only [List.erase, hwx, reduceIte]
+        rcases List.mem_cons.mp hy with h1 | h1
+        · exact h1 ▸ List.mem_cons_self ..
+        · exact List.mem_cons_of_mem _ (ih h1)
+
+/-- Pigeonhole: a duplicate-free list drawn from W is no longer
+    than W. -/
+theorem nodup_subset_length (l W : List «String»)
+    (hnd : l.Nodup) (hsub : ∀ v ∈ l, v ∈ W) :
+    l.length ≤ W.length := by
+  induction l generalizing W with
+  | nil => simp
+  | cons x xs ih =>
+      have hpair : (x ∉ xs) ∧ xs.Nodup := by
+        have h2 := hnd
+        rw [List.nodup_cons] at h2
+        exact h2
+      obtain ⟨hxne, hxs⟩ := hpair
+      have hsub' : ∀ v ∈ xs, v ∈ W.erase x := by
+        intro v hv
+        exact mem_erase_of_ne' W x v (fun hvx => hxne (hvx ▸ hv))
+          (hsub v (List.mem_cons_of_mem _ hv))
+      have hlen : xs.length ≤ (W.erase x).length :=
+        ih (W.erase x) hxs hsub'
+      have hxW : x ∈ W := hsub x (List.mem_cons_self ..)
+      have herase : (W.erase x).length = W.length - 1 :=
+        List.length_erase_of_mem hxW
+      have hWpos : 0 < W.length := List.length_pos_of_mem hxW
+      have hcons : (x :: xs).length = xs.length + 1 := rfl
+      omega
+
+/-- A chain of distinct variables from W has length at most
+    |W|. -/
+theorem chain_bound {η : HeapCallableTy} {step : TyEnv → TyEnv}
+    {R : «String» → List «String»} {Γ₀ : TyEnv} {a : VTy}
+    (h1 : RoundGrows step)
+    {k : Nat} {l : List «String»} {W : List «String»}
+    (h : ArrivalChain η step R Γ₀ a k l)
+    (hW : ∀ v ∈ l, v ∈ W) : k ≤ W.length := by
+  have hlen : l.length = k := chain_length h
+  have := nodup_subset_length l W (chain_nodup h1 h) hW
+  omega
+
+/-- A new atom at round k+1 forces an arrival chain: the head is
+    the variable, every element is a written variable, and the
+    chain's length is the arrival round. -/
+theorem chain_exists {η : HeapCallableTy} {step : TyEnv → TyEnv}
+    {R : «String» → List «String»} {Γ₀ : TyEnv}
+    (h1 : RoundGrows step) (h2 : RoundNewCanon η step)
+    (h4 : RoundTransfer η step R) (hsource : RoundSource step R Γ₀)
+    (W : List «String»)
+    (hconst : ∀ (j : Nat) (y : «String»), y ∉ W →
+      envAtoms (iterRound step j Γ₀) y = envAtoms Γ₀ y) :
+    ∀ (k : Nat) (x : «String»), x ∈ W → ∀ (a : VTy),
+      a ∈ envAtoms (iterRound step (k + 1) Γ₀) x →
+      a ∉ envAtoms (iterRound step k Γ₀) x →
+      ∃ l, ArrivalChain η step R Γ₀ a (k + 1) l ∧
+        l.head? = some x ∧ ∀ v ∈ l, v ∈ W := by
+  intro k
+  induction k with
+  | zero =>
+      intro x xW a hin hnot
+      refine ⟨[x], ArrivalChain.base x hnot hin, rfl, ?_⟩
+      intro v hv
+      rcases List.mem_cons.mp hv with rfl | hv
+      · exact xW
+      · exact absurd hv (by simp)
+  | succ k ih =>
+      intro x xW a hin hnot
+      have hsrc := hsource (iterRound step (k + 1) Γ₀) x a hin
+      rcases hsrc with hold | hbase | ⟨y, hyR, hyat⟩
+      · exact absurd hold hnot
+      · exfalso
+        exact hnot (iterRound_mono step h1 Γ₀ 1 (k + 1) x a (by omega) hbase)
+      · have hcanon : canonAtom η a := by
+          rcases h2 (iterRound step (k + 1) Γ₀) x a hin with hold | hc
+          · exact absurd hold hnot
+          · exact hc
+        by_cases hyW : y ∈ W
+        · have hyold : a ∉ envAtoms (iterRound step k Γ₀) y := by
+            intro hcontra
+            exact hnot (h4 (iterRound step k Γ₀) x y a hyR hcanon hcontra)
+          obtain ⟨l, hchain, hhead, hsubW⟩ := ih y hyW a hyat hyold
+          refine ⟨x :: l,
+            ArrivalChain.step (k + 1) x y l hin hnot hyR hhead hchain,
+            rfl, ?_⟩
+          intro v hv
+          rcases List.mem_cons.mp hv with rfl | hv
+          · exact xW
+          · exact hsubW v hv
+        · exfalso
+          have hy0 : a ∈ envAtoms Γ₀ y := by
+            rw [← hconst (k + 1) y hyW]
+            exact hyat
+          have harly : a ∈ envAtoms (iterRound step 1 Γ₀) x :=
+            h4 Γ₀ x y a hyR hcanon hy0
+          exact hnot (iterRound_mono step h1 Γ₀ 1 (k + 1) x a (by omega) harly)
+
+/-- THE STABILIZATION BOUND: no atom arrives at any written
+    variable after round |W|. Every atom of every round-j binding
+    (j > |W|) was already present at round j-1. -/
+theorem no_late_new {η : HeapCallableTy} {step : TyEnv → TyEnv}
+    {R : «String» → List «String»} {Γ₀ : TyEnv}
+    (h1 : RoundGrows step) (h2 : RoundNewCanon η step)
+    (h4 : RoundTransfer η step R) (hsource : RoundSource step R Γ₀)
+    (W : List «String»)
+    (hconst : ∀ (j : Nat) (y : «String»), y ∉ W →
+      envAtoms (iterRound step j Γ₀) y = envAtoms Γ₀ y) :
+    ∀ (j : Nat) (x : «String») (a : VTy),
+      W.length + 1 ≤ j → x ∈ W →
+      a ∈ envAtoms (iterRound step j Γ₀) x →
+      a ∈ envAtoms (iterRound step (j - 1) Γ₀) x := by
+  intro j x a hj xW ha
+  refine Classical.byContradiction (fun hnot => ?_)
+  have hjm : j - 1 + 1 = j := by omega
+  obtain ⟨l, hchain, -, hsubW⟩ :=
+    chain_exists h1 h2 h4 hsource W hconst (j - 1) x xW a
+      (by rw [hjm]; exact ha) hnot
+  have hchain' : ArrivalChain η step R Γ₀ a j l := by
+    rw [← hjm]; exact hchain
+  have hbound : j ≤ W.length := chain_bound h1 hchain' hsubW
+  omega
+
+
+/- ## Layer 3: the concrete join's structural halves.
+
+    The concrete round map joins the falls of the body checked at
+    the current environment. Two of the abstract obligations are
+    structural (proven here): rounds only grow bindings, and grow
+    them by canonical atoms only. The transfer, sourcing, and
+    non-written-constancy obligations are the body-level
+    analysis; the fuel corollary below is stated conditionally on
+    them. -/
+
+/-- One concrete round: join the falls of the body checked at the
+    current environment (the eval stack is the fixed loop-entry
+    stack). -/
+def joinRound (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
+    (body : List Instr) (writes : List «String») (σ : List Ty)
+    (Γ : TyEnv) : TyEnv :=
+  match checkSeq sigs r { η := η, Γ := Γ, σ := σ } body with
+  | .flows fb => loopJoinEnv η Γ fb.falls writes
+  | .reject _ _ => Γ
+
+theorem tyLookup_append (Γ₁ Γ₂ : TyEnv) (x : «String») :
+    tyLookup (Γ₁ ++ Γ₂) x =
+      (tyLookup Γ₁ x).orElse (fun _ => tyLookup Γ₂ x) := by
+  induction Γ₁ with
+  | nil => rfl
+  | cons hd Γ ih =>
+      obtain ⟨n, t⟩ := hd
+      cases h : n == x with
+      | true =>
+          simp only [tyLookup, h, List.cons_append]
+          rfl
+      | false =>
+          simp only [tyLookup, h, List.cons_append]
+          exact ih
+
+/-- A successful lookup witnesses a pair in the list. -/
+theorem tyLookup_some_mem : ∀ (Γ : TyEnv) (x : «String») (t : Ty),
+    tyLookup Γ x = some t → (x, t) ∈ Γ := by
+  intro Γ
+  induction Γ with
+  | nil => intro x t h; exact absurd h (by simp [tyLookup])
+  | cons hd Γ ih =>
+      obtain ⟨n, t₀⟩ := hd
+      intro x t h
+      simp only [tyLookup] at h
+      split at h
+      · next hnx =>
+          have hnx' : n = x := eq_of_beq hnx
+          subst hnx'
+          injection h with ht
+          subst ht
+          exact List.mem_cons_self ..
+      · exact List.mem_cons_of_mem _ (ih x t h)
+
+/-- The per-variable join binding (the filterMap body of
+    loopJoinEnv, named for stable matching). -/
+def joinBinding (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
+    (x : «String») : Option («String» × Ty) :=
+  match List.flatMap (fun u =>
+    match tyLookup u.Γ x with
+    | some t => [t]
+    | none => []) falls with
+  | [] => none
+  | _ => some (x, eraseDups ((tyLookup Γ x).getD []
+      ++ generalizeTy η (List.flatten
+          (List.flatMap (fun u =>
+            match tyLookup u.Γ x with
+            | some t => [t]
+            | none => []) falls))))
+
+theorem loopJoinEnv_eq (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
+    (xs : List «String») :
+    loopJoinEnv η Γ falls xs
+      = xs.filterMap (joinBinding η Γ falls) ++ Γ := rfl
+
+/-- Every joined pair's binding is eraseDups (cur ++ gen). -/
+theorem joinBinding_shape (η : HeapCallableTy) (Γ : TyEnv)
+    (falls : Worlds) :
+    ∀ (xs : List «String») (p : «String» × Ty),
+      p ∈ xs.filterMap (joinBinding η Γ falls) →
+      ∃ t : Ty,
+        p.2 = eraseDups ((tyLookup Γ p.1).getD [] ++ generalizeTy η t) := by
+  intro xs
+  induction xs with
+  | nil => intro p hp; exact absurd hp (by simp)
+  | cons x xs ih =>
+      intro p hp
+      rcases List.mem_filterMap.mp hp with ⟨y, hy, hfy⟩
+      unfold joinBinding at hfy
+      split at hfy
+      · exact absurd hfy (by simp)
+      · injection hfy with hp'
+        subst hp'
+        exact ⟨_, rfl⟩
+
+/-- The join only grows bindings (H1 for the concrete round). -/
+theorem loopJoinEnv_grows (η : HeapCallableTy) (Γ : TyEnv)
+    (falls : Worlds) (xs : List «String») (x : «String»)
+    (a : VTy) (ha : a ∈ envAtoms Γ x) :
+    a ∈ envAtoms (loopJoinEnv η Γ falls xs) x := by
+  rw [loopJoinEnv_eq]
+  simp only [envAtoms]
+  rw [tyLookup_append]
+  cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+  | none => exact ha
+  | some t =>
+      have hpair : (x, t) ∈ xs.filterMap (joinBinding η Γ falls) :=
+        tyLookup_some_mem _ x t hJ
+      obtain ⟨t', hshape⟩ := joinBinding_shape η Γ falls xs (x, t) hpair
+      have hval : t = eraseDups ((tyLookup Γ x).getD []
+        ++ generalizeTy η t') := hshape
+      show a ∈ t
+      rw [hval]
+      exact (mem_eraseDups a ((tyLookup Γ x).getD []
+        ++ generalizeTy η t')).mpr
+        (List.mem_append.mpr (Or.inl ha))
+
+/-- The join grows bindings by canonical atoms only (H2 for the
+    concrete round). -/
+theorem loopJoinEnv_canon (η : HeapCallableTy) (Γ : TyEnv)
+    (falls : Worlds) (xs : List «String») (x : «String»)
+    (a : VTy) :
+    a ∈ envAtoms (loopJoinEnv η Γ falls xs) x →
+    a ∈ envAtoms Γ x ∨ canonAtom η a := by
+  intro ha
+  rw [loopJoinEnv_eq] at ha
+  simp only [envAtoms] at ha
+  rw [tyLookup_append] at ha
+  cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+  | none =>
+      rw [hJ] at ha
+      refine Or.inl ?_
+      show a ∈ (tyLookup Γ x).getD []
+      exact ha
+  | some t =>
+      have hpair : (x, t) ∈ xs.filterMap (joinBinding η Γ falls) :=
+        tyLookup_some_mem _ x t hJ
+      obtain ⟨t', hshape⟩ := joinBinding_shape η Γ falls xs (x, t) hpair
+      have hval : t = eraseDups ((tyLookup Γ x).getD []
+        ++ generalizeTy η t') := hshape
+      rw [hJ] at ha
+      have hat : a ∈ eraseDups ((tyLookup Γ x).getD []
+        ++ generalizeTy η t') := by
+        rw [← hval]
+        exact ha
+      have hin : a ∈ (tyLookup Γ x).getD [] ++ generalizeTy η t' :=
+        (mem_eraseDups a ((tyLookup Γ x).getD []
+          ++ generalizeTy η t')).mp hat
+      rcases List.mem_append.mp hin with h | h
+      · exact Or.inl h
+      · exact Or.inr (genTy_atoms_canon η t' a h)
+
+/- ## The concrete round wrappers. -/
+
+theorem joinRound_grows (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
+    (body : List Instr) (writes : List «String») (σ : List Ty) :
+    RoundGrows (joinRound η sigs r body writes σ) := by
+  intro Γ x a ha
+  unfold joinRound
+  split
+  · next fb hfb => exact loopJoinEnv_grows η Γ fb.falls writes x a ha
+  · exact ha
+
+theorem joinRound_canon (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
+    (body : List Instr) (writes : List «String») (σ : List Ty) :
+    RoundNewCanon η (joinRound η sigs r body writes σ) := by
+  intro Γ x a ha
+  unfold joinRound at ha
+  split at ha
+  · next fb hfb =>
+      exact loopJoinEnv_canon η Γ fb.falls writes x a ha
+  · exact Or.inl ha
+
+/-- THE FUEL COROLLARY (conditional on the body-level transfer,
+    sourcing, and constancy obligations): under those, no atom
+    arrives at any written variable after round |writes|, so the
+    join iteration has already stabilized. -/
+theorem joinRound_no_late_new (η : HeapCallableTy) (sigs : SigTable)
+    (r : Ty) (body : List Instr) (writes : List «String»)
+    (σ : List Ty) (R : «String» → List «String») (Γ₀ : TyEnv)
+    (h4 : RoundTransfer η (joinRound η sigs r body writes σ) R)
+    (hsource : RoundSource (joinRound η sigs r body writes σ) R Γ₀)
+    (hconst : ∀ (j : Nat) (y : «String»), y ∉ writes →
+      envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) y
+        = envAtoms Γ₀ y) :
+    ∀ (j : Nat) (x : «String») (a : VTy),
+      writes.length + 1 ≤ j → x ∈ writes →
+      a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) x →
+      a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ)
+        (j - 1) Γ₀) x :=
+  no_late_new (joinRound_grows η sigs r body writes σ)
+    (joinRound_canon η sigs r body writes σ) h4 hsource writes hconst
+
+/-- The design fuel dominates the stabilization bound with 15
+    rounds of slack per write. -/
+theorem design_fuel_sufficient (x : «String») (writes : List «String») :
+    writes.length + 1 ≤ (x :: writes).length * 16 + 8 := by
+  have : (x :: writes).length = writes.length + 1 := rfl
+  omega

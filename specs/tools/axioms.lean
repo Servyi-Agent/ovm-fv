@@ -110,4 +110,13 @@ import Metalanguage.SubjectReduction
 #print axioms runtime_args_le
 #print axioms callee_frameChecks
 #print axioms fstep_kCall_found
+-- the loop-fuel sufficiency layer (the abstract stabilization theorem)
+#print axioms genAtom_canon
+#print axioms genTy_atoms_canon
+#print axioms chain_exists
+#print axioms no_late_new
+#print axioms loopJoinEnv_grows
+#print axioms loopJoinEnv_canon
+#print axioms joinRound_no_late_new
+#print axioms design_fuel_sufficient
 #print axioms SR_kCall
