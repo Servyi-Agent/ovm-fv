@@ -162,6 +162,8 @@ import Metalanguage.LoopFuel
 #print axioms specLeR_falls_cov
 #print axioms checkLoopIter_specLeR
 -- the eta layer (the BodyEtaPreserved discharge)
+#print axioms typeOfE_congr
+#print axioms typesOf_congr
 #print axioms checkSeq_falls_eta
 #print axioms markDebt_falls_eta
 #print axioms checkSeq_body_eta_preserved

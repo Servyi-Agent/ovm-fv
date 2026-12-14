@@ -703,6 +703,105 @@ theorem sfuel_append (t rest : List Instr) :
 theorem efuel_pos (e : Expr) : 1 ≤ efuel e := by
   cases e <;> simp only [efuel, List.map_cons, List.sum_cons, List.sum_nil] at * <;> omega
 
+/-- Lookup-congruent environments type expressions identically:
+    typeOfE reads Γ only through tyLookup. This is the congruence
+    layer's base — it feeds the checkSeq lookup-congruence, which
+    in turn transfers envStable stability to the joined worlds
+    (the fuel-domination layer's key step). -/
+theorem typeOfE_congr (sigs : SigTable) {Γ1 Γ2 : TyEnv}
+    (h : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
+    ∀ (e : Expr), typeOfE sigs Γ1 e = typeOfE sigs Γ2 e := by
+  intro e
+  have hfuel : ∀ (as : List Expr) (a : Expr), a ∈ as →
+      efuel a ≤ (as.map efuel).sum := by
+    intro as
+    induction as with
+    | nil => intro a ha; exact absurd ha (by simp)
+    | cons b bs ih =>
+        intro a ha
+        rcases List.mem_cons.mp ha with heq | hmem
+        · subst heq
+          exact Nat.le_add_right _ _
+        · exact Nat.le_trans (ih a hmem) (Nat.le_add_left _ _)
+  have key : ∀ (n : Nat) (e : Expr), efuel e ≤ n →
+      typeOfE sigs Γ1 e = typeOfE sigs Γ2 e := by
+    intro n
+    induction n with
+    | zero => intro e he; exact absurd he (by have := efuel_pos e; omega)
+    | succ n ih =>
+        intro e he
+        match e with
+        | .nv x => simp only [typeOfE]; exact h x
+        | .nat _ => simp only [typeOfE]
+        | .const v => cases v <;> simp only [typeOfE]
+        | .varNotPresent _ => simp only [typeOfE]
+        | .isNormalC _ | .isThrowC _ | .isCompletion _ =>
+            rw [typeOfE, typeOfE]
+
+        | .complValue e' =>
+            have hrec := ih e' (by simp only [efuel] at he ⊢; omega)
+            simp only [typeOfE, hrec]
+        | .completionOf e' =>
+            have hrec := ih e' (by simp only [efuel] at he ⊢; omega)
+            simp only [typeOfE, hrec]
+        | .isObject e' | .isNotObject e' | .isNotUndefined e'
+        | .hasCall e' | .hasCtor e' | .isU e' | .isNullOrUnd e'
+        | .isNull e' | .ifield _ e' =>
+            have hrec := ih e' (by simp only [efuel] at he ⊢; omega)
+            simp only [typeOfE, hrec]
+        | .isBoolVal _ e' | .isStrVal _ e' | .isType _ e'
+        | .hasField _ e' =>
+            have hrec := ih e' (by simp only [efuel] at he ⊢; omega)
+            simp only [typeOfE, hrec]
+        | .call f as =>
+            have hlist : typesOf sigs Γ1 as = typesOf sigs Γ2 as := by
+              induction as with
+              | nil => simp only [typesOf]
+              | cons a as' ihas =>
+                  have hhead := ih a
+                    (Nat.le_trans (hfuel (a :: as') a (List.mem_cons_self ..))
+                      (by simp only [efuel] at he; omega))
+                  have htail := ihas (by
+                    simp only [efuel, List.map_cons, List.sum_cons] at he ⊢; omega)
+                  simp only [typesOf, hhead, htail]
+            simp only [typeOfE, hlist]
+        | .imeth nm recv args =>
+            have hrecv := ih recv (by simp only [efuel] at he ⊢; omega)
+            have hlist : typesOf sigs Γ1 args = typesOf sigs Γ2 args := by
+              induction args with
+              | nil => simp only [typesOf]
+              | cons a as' ihas =>
+                  have hhead := ih a
+                    (Nat.le_trans (hfuel (a :: as') a (List.mem_cons_self ..))
+                      (by simp only [efuel] at he; omega))
+                  have htail := ihas (by
+                    simp only [efuel, List.map_cons, List.sum_cons] at he ⊢; omega)
+                  simp only [typesOf, hhead, htail]
+            simp only [typeOfE, hrecv, hlist]
+        | .listE es =>
+            have hlist : typesOf sigs Γ1 es = typesOf sigs Γ2 es := by
+              induction es with
+              | nil => simp only [typesOf]
+              | cons a es' ihas =>
+                  have hhead := ih a
+                    (Nat.le_trans (hfuel (a :: es') a (List.mem_cons_self ..))
+                      (by simp only [efuel] at he; omega))
+                  have htail := ihas (by
+                    simp only [efuel, List.map_cons, List.sum_cons] at he ⊢; omega)
+                  simp only [typesOf, hhead, htail]
+            simp only [typeOfE, hlist]
+  exact key (efuel e) e (Nat.le_refl _)
+
+/-- The argument-list congruence (the mutual partner). -/
+theorem typesOf_congr (sigs : SigTable) {Γ1 Γ2 : TyEnv}
+    (h : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
+    ∀ (es : List Expr), typesOf sigs Γ1 es = typesOf sigs Γ2 es := by
+  intro es
+  induction es with
+  | nil => simp only [typesOf]
+  | cons e es' ih =>
+      simp only [typesOf, typeOfE_congr sigs h e, ih]
+
 theorem ifuel_pos (i : Instr) : 1 ≤ ifuel i := by
   cases i with
   | kEval e => simp only [ifuel]; have := efuel_pos e; omega
