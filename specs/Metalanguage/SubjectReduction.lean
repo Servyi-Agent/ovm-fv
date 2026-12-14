@@ -8977,12 +8977,53 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                 mergeTC acc (assertVerdict sigs r rest σ' w a)) vacOk)
             rw [hfr', hc]
             exact hcov
-  case case54 => sorry
-  case case55 => sorry
-  case case56 => sorry
-  case case57 => sorry
+  case case54 =>
+    intro w' h
+    rename_i d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 d14 d15 d16 d17 d18 d19 d20 d21 d22 d23 d24 d25 d26 d27 hstep
+    rw [checkSeq]
+    rw [checkSeq]
+    rw [hstep]
+    all_goals first
+      | exact trivial
+      | exact d1 | exact d2 | exact d3 | exact d4 | exact d5 | exact d6 | exact d7 | exact d8 | exact d9 | exact d10 | exact d11 | exact d12 | exact d13 | exact d14 | exact d15 | exact d16 | exact d17 | exact d18 | exact d19 | exact d20 | exact d21 | exact d22 | exact d23 | exact d24 | exact d25 | exact d26 | exact d27
+  case case55 =>
+    rename_i sigs r w i rest e1 e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e17 e18 e19 e20 e21 e22 e23 e24 e25 e26 e27 ws hstep ih1
+    intro w' h
+    obtain ⟨ws', hstep', hcov⟩ := step1_cov sigs i w' w h ws hstep
+    have hne : ws ≠ [] → ws' ≠ [] := by
+      intro _
+      exact step1_some_ne sigs i w' ws' hstep'
+    have hpoint : ∀ u' u, worldLe u' u →
+        specLe (checkSeq sigs r u' rest) (checkSeq sigs r u rest) :=
+      fun u' u hu => ih1 u hsc u' hu
+    rw [checkSeq]
+    rw [checkSeq]
+    rw [hstep]
+    rw [hstep']
+    refine fork_specLe hcov hne hpoint
+    all_goals first
+      | exact trivial
+      | exact e1 | exact e2 | exact e3 | exact e4 | exact e5 | exact e6 | exact e7 | exact e8 | exact e9 | exact e10 | exact e11 | exact e12 | exact e13 | exact e14 | exact e15 | exact e16 | exact e17 | exact e18 | exact e19 | exact e20 | exact e21 | exact e22 | exact e23 | exact e24 | exact e25 | exact e26 | exact e27
+  case case56 =>
+    intro hsc w' hw
+    simp only [checkLoopIter]
+    exact trivial
+  case case57 =>
+    intro hsc w' hw
+    rename_i sigs r w writes body rest site fuel site' why hbody ih1
+    simp only [checkLoopIter, hbody]
+    exact trivial
   case case58 => sorry
-  case case59 => sorry
+  case case59 =>
+    intro hsc w' hw
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
+      hrest ih2 ih1
+    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true := hstable
+    simp only [checkLoopIter, hbody, hstacks, hst]
+    cases hr : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
+    | flows fr => exact absurd hr (hrest fr)
+    | reject s why => exact trivial
   case case60 => sorry
   case case61 =>
     intro hsc w' hw
