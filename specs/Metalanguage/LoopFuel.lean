@@ -1261,7 +1261,7 @@ theorem loopJoinEnv_envCov {η : HeapCallableTy} {Γ' Γ : TyEnv}
                 | some t => [t]
                 | none => []) falls) :=
               List.mem_flatMap.mpr ⟨u, hu, by
-                rw [hb₃]; exact List.mem_cons_self ..⟩
+                rw [hb₃]; simp⟩
             rw [hnil] at hmem3
             exact absurd hmem3 (by simp)
           -- the coarse join answers with a pair
@@ -1476,7 +1476,7 @@ theorem loopJoinEnv_envLe_le {η : HeapCallableTy} {Γ' Γ : TyEnv}
                 | some t => [t]
                 | none => []) falls) :=
               List.mem_flatMap.mpr ⟨u, hu, by
-                rw [hb₃]; exact List.mem_cons_self ..⟩
+                rw [hb₃]; simp⟩
             rw [hnil] at hmem3
             exact absurd hmem3 (by simp)
           have hsomeC : ∃ binding, joinBinding η Γ falls x = some (x, binding) := by
@@ -1520,3 +1520,205 @@ theorem loopJoinEnv_envLe_le {η : HeapCallableTy} {Γ' Γ : TyEnv}
                           rw [hb₂]
                           exact tyCov_tyle hbc
                 · exact genTy_tyle (flatten_cov (falls_bindings_cov x hcov))
+
+/-- The per-var binding-collection preservation (the body-level
+    sourcing obligation's ts half, stated as a hypothesis). -/
+def TsPreserved (falls' falls : Worlds) (xs : List «String») : Prop :=
+  ∀ x ∈ xs, (List.flatMap (fun u =>
+      match tyLookup u.Γ x with
+      | some t => [t]
+      | none => []) falls) ≠ [] →
+    (List.flatMap (fun u =>
+      match tyLookup u.Γ x with
+      | some t => [t]
+      | none => []) falls') ≠ []
+
+theorem isSome_orElse (o : Option Ty) (f : Unit → Option Ty) :
+    (o.orElse f).isSome = (o.isSome || (f ()).isSome) := by
+  cases o with
+  | none => rfl
+  | some a => rfl
+
+/-- A refined pair forces the coarse join to have a pair for x
+    (the coverage chain: the refined fall binds x, its cover binds
+    x too, so the coarse collection is nonempty). -/
+theorem join_pair_cover {η : HeapCallableTy} {Γ' Γ : TyEnv}
+    {falls' falls : Worlds} {xs : List «String»} {x : «String»}
+    {binding' : Ty}
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ)
+    (hxmem : x ∈ xs)
+    (hsome' : joinBinding η Γ' falls' x = some (x, binding')) :
+    ∃ binding, joinBinding η Γ falls x = some (x, binding) := by
+  have htsne' := joinBinding_some_ne η Γ' falls' x (x, binding') hsome'
+  obtain ⟨e', he'⟩ : ∃ e', e' ∈ (List.flatMap (fun u =>
+      match tyLookup u.Γ x with
+      | some t => [t]
+      | none => []) falls') := by
+    cases hfm : (List.flatMap (fun u =>
+      match tyLookup u.Γ x with
+      | some t => [t]
+      | none => []) falls') with
+    | nil => exact absurd hfm htsne'
+    | cons e' rest => exact ⟨e', by simp⟩
+  rcases List.mem_flatMap.mp he' with ⟨v', hv', hfe'⟩
+  cases hvl : tyLookup v'.Γ x with
+  | none => rw [hvl] at hfe'; exact absurd hfe' (by simp)
+  | some b'' =>
+      rw [hvl] at hfe'
+      obtain ⟨u, hu, huc⟩ := hcov v' hv'
+      obtain ⟨b₃, hb₃, hbc₃⟩ := huc x b'' hvl
+      unfold joinBinding
+      cases hfm : (List.flatMap (fun u =>
+        match tyLookup u.Γ x with
+        | some t => [t]
+        | none => []) falls) with
+      | nil =>
+          exfalso
+          have hmem3 : b₃ ∈ (List.flatMap (fun u =>
+              match tyLookup u.Γ x with
+              | some t => [t]
+              | none => []) falls) :=
+            List.mem_flatMap.mpr ⟨u, hu, by
+              rw [hb₃]; simp⟩
+          rw [hfm] at hmem3
+          exact absurd hmem3 (by simp)
+      | cons zz zs => exact ⟨_, rfl⟩
+
+/-- A coarse pair plus the ts-preservation forces the refined
+    join to have a pair for x. -/
+theorem join_pair_preserved {η : HeapCallableTy} {Γ' Γ : TyEnv}
+    {falls' falls : Worlds} {xs : List «String»} {x : «String»}
+    {binding : Ty}
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ)
+    (hxmem : x ∈ xs)
+    (hts : TsPreserved falls' falls xs)
+    (hsome : joinBinding η Γ falls x = some (x, binding)) :
+    ∃ binding', joinBinding η Γ' falls' x = some (x, binding') := by
+  have htsne := joinBinding_some_ne η Γ falls x (x, binding) hsome
+  have htsne' := hts x hxmem htsne
+  unfold joinBinding
+  cases hfm : (List.flatMap (fun u =>
+    match tyLookup u.Γ x with
+    | some t => [t]
+    | none => []) falls') with
+  | nil => exact absurd hfm htsne'
+  | cons zz zs => exact ⟨_, rfl⟩
+
+/-- THE JOIN envLe, components 1 and 2: under the input envLe +
+    envCov, the falls coverage, and the per-var ts-preservation,
+    the joins agree on lookup existence and every refined join
+    binding refines below a coarse one. With loopJoinEnv_envCov
+    this gives the worldLe between loop iterations modulo the
+    envLe's THIRD component (nonempty preservation: the coarse
+    pair's gen side needs the gen-nonempty routing through
+    TsPreserved — the same body-level shape) and the σ components
+    (trivial: the round does not touch the stack). -/
+theorem loopJoinEnv_envLe {η : HeapCallableTy} {Γ' Γ : TyEnv}
+    {falls' falls : Worlds} {xs : List «String»}
+    (hle : envLe Γ' Γ)
+    (hcovΓ : envCov η Γ' Γ)
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ)
+    (hts : TsPreserved falls' falls xs) :
+    (∀ (x : «String»),
+        (tyLookup (loopJoinEnv η Γ' falls' xs) x).isSome
+          = (tyLookup (loopJoinEnv η Γ falls xs) x).isSome)
+    ∧ (∀ (x : «String»), ∀ t' ∈ tyLookup (loopJoinEnv η Γ' falls' xs) x,
+        ∃ t ∈ tyLookup (loopJoinEnv η Γ falls xs) x, tyLe t' t) := by
+  refine ⟨?_, ?_⟩
+  · -- component 1: isSome equality
+    intro x
+    rw [loopJoinEnv_eq, tyLookup_append, loopJoinEnv_eq, tyLookup_append,
+      isSome_orElse, isSome_orElse]
+    cases hJ' : tyLookup (xs.filterMap (joinBinding η Γ' falls')) x with
+    | none =>
+        cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+        | none => exact hle.1 x
+        | some t =>
+            -- the coarse pair + refined fallback: TsPreserved contradiction
+            exfalso
+            have hpair : (x, t) ∈ xs.filterMap (joinBinding η Γ falls) :=
+              tyLookup_some_mem _ x t hJ
+            have hxmem : x ∈ xs := joinBinding_name η Γ falls xs (x, t) hpair
+            obtain ⟨y, hy, hfy⟩ := List.mem_filterMap.mp hpair
+            have hyx : y = x :=
+              (joinBinding_out_fst η Γ falls y (x, t) hfy).symm
+            cases hyx
+            have htsne : (List.flatMap (fun u =>
+                match tyLookup u.Γ x with
+                | some t => [t]
+                | none => []) falls) ≠ [] :=
+              joinBinding_some_ne η Γ falls x (x, t) hfy
+            have htsne' := hts x hxmem htsne
+            have hsomeC : ∃ binding, joinBinding η Γ' falls' x
+                = some (x, binding) := by
+              unfold joinBinding
+              cases hfm : (List.flatMap (fun u =>
+                match tyLookup u.Γ x with
+                | some t => [t]
+                | none => []) falls') with
+              | nil => exact absurd hfm htsne'
+              | cons zz zs => exact ⟨_, rfl⟩
+            obtain ⟨binding, hsomeC⟩ := hsomeC
+            exact (tyLookup_mem_some
+              (xs.filterMap (joinBinding η Γ' falls')) x binding
+              (List.mem_filterMap.mpr ⟨x, hxmem, hsomeC⟩)) hJ'
+    | some t₁' =>
+        cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+        | none =>
+            -- refined pair but coarse fallback: impossible by coverage
+            exfalso
+            have hpair' : (x, t₁') ∈ xs.filterMap (joinBinding η Γ' falls') :=
+              tyLookup_some_mem _ x t₁' hJ'
+            have hxmem : x ∈ xs :=
+              joinBinding_name η Γ' falls' xs (x, t₁') hpair'
+            obtain ⟨y, hy, hfy⟩ := List.mem_filterMap.mp hpair'
+            have hyx : y = x :=
+              (joinBinding_out_fst η Γ' falls' y (x, t₁') hfy).symm
+            cases hyx
+            have htsne' : (List.flatMap (fun u =>
+                match tyLookup u.Γ x with
+                | some t => [t]
+                | none => []) falls') ≠ [] :=
+              joinBinding_some_ne η Γ' falls' x (x, t₁') hfy
+            obtain ⟨e', he'⟩ : ∃ e', e' ∈ (List.flatMap (fun u =>
+                match tyLookup u.Γ x with
+                | some t => [t]
+                | none => []) falls') := by
+              cases hfm : (List.flatMap (fun u =>
+                match tyLookup u.Γ x with
+                | some t => [t]
+                | none => []) falls') with
+              | nil => exact absurd hfm htsne'
+              | cons e' rest => exact ⟨e', List.mem_cons_self ..⟩
+            rcases List.mem_flatMap.mp he' with ⟨v', hv', hfe'⟩
+            cases hvl : tyLookup v'.Γ x with
+            | none => rw [hvl] at hfe'; exact absurd hfe' (by simp)
+            | some b'' =>
+                rw [hvl] at hfe'
+                obtain ⟨u, hu, huc⟩ := hcov v' hv'
+                obtain ⟨b₃, hb₃, hbc₃⟩ := huc x b'' hvl
+                have hsomeC : ∃ binding, joinBinding η Γ falls x
+                    = some (x, binding) := by
+                  unfold joinBinding
+                  cases hfm : (List.flatMap (fun u =>
+                    match tyLookup u.Γ x with
+                    | some t => [t]
+                    | none => []) falls) with
+                  | nil =>
+                      exfalso
+                      have : b₃ ∈ (List.flatMap (fun u =>
+                          match tyLookup u.Γ x with
+                          | some t => [t]
+                          | none => []) falls) :=
+                        List.mem_flatMap.mpr ⟨u, hu, by
+                          rw [hb₃]; simp⟩
+                      rw [hfm] at this
+                      exact absurd this (by simp)
+                  | cons zz zs => exact ⟨_, rfl⟩
+                obtain ⟨binding, hsomeC⟩ := hsomeC
+                exact (tyLookup_mem_some
+                  (xs.filterMap (joinBinding η Γ falls)) x binding
+                  (List.mem_filterMap.mpr ⟨x, hxmem, hsomeC⟩)) hJ
+        | some t => rfl
+  · -- component 2: refinement
+    exact loopJoinEnv_envLe_le hcovΓ hcov

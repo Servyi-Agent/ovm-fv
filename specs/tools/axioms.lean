@@ -135,6 +135,10 @@ import Metalanguage.SubjectReduction
 #print axioms tyLe_eraseDups
 #print axioms genTy_tyle
 #print axioms loopJoinEnv_envLe_le
+#print axioms isSome_orElse
+#print axioms join_pair_cover
+#print axioms join_pair_preserved
+#print axioms loopJoinEnv_envLe
 #print axioms loopJoinEnv_const
 #print axioms joinRound_iter_const
 #print axioms joinRound_no_late_new'
