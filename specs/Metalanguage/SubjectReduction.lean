@@ -792,9 +792,124 @@ theorem atomCov_refl : ∀ (η : HeapCallableTy) (a : VTy), atomCov η a a
       simp only [atomCov]
       exact ⟨tmovesV_refl _, decAgree_refl _ _, True.intro⟩
 
+/-- Local Option-membership converters (the eq-in-disguise). -/
+theorem mem_opt_eq {a : Ty} : ∀ {o : Option Ty}, a ∈ o → o = some a := by
+  intro o h
+  cases o with
+  | none => exact absurd h (by simp)
+  | some b => cases h; rfl
+
+theorem mem_opt_of_eq {a : Ty} {o : Option Ty} (h : o = some a) : a ∈ o := by
+  rw [h]; rfl
+
+/-- A successful lookup witnesses a pair in the environment. -/
+theorem tyLookup_pair_mem : ∀ (L : TyEnv) (x : «String») (t : Ty),
+    tyLookup L x = some t → (x, t) ∈ L := by
+  intro L
+  induction L with
+  | nil => intro x t h; exact absurd h (by simp [tyLookup])
+  | cons hd L ih =>
+      intro x t h
+      obtain ⟨n, t₀⟩ := hd
+      simp only [tyLookup] at h
+      cases hny : n == x with
+      | true =>
+          have hnx : n = x := eq_of_beq hny
+          subst hnx
+          rw [if_pos (by simp)] at h
+          have : t₀ = t := by injection h
+          subst this
+          exact List.mem_cons_self ..
+      | false =>
+          rw [if_neg (by simpa using hny)] at h
+          exact List.mem_cons_of_mem _ (ih x t h)
+
+/-- envStable's meaning: the two environments' lookups agree
+    everywhere. This is the stability-to-relation transport — the
+    fuel-domination proofs use it to treat a STABILIZED joined
+    environment as relationally identical to its input (the
+    fixpoint), via the reflexive envLe/envCov. -/
+theorem envStable_lookup_eq (Γ' Γ : TyEnv) (h : envStable Γ' Γ = Bool.true) :
+    ∀ (x : «String»), tyLookup Γ' x = tyLookup Γ x := by
+  have hall : ∀ (p : «String» × Ty), p ∈ Γ' ++ Γ →
+      (tyLookup Γ' p.1 == tyLookup Γ p.1) = true := by
+    unfold envStable at h
+    rw [List.all_eq_true] at h
+    exact h
+  intro x
+  cases hl' : tyLookup Γ' x with
+  | none =>
+      cases hl : tyLookup Γ x with
+      | none => rfl
+      | some t =>
+          have hmem : (x, t) ∈ Γ' ++ Γ :=
+            List.mem_append.mpr (Or.inr (tyLookup_pair_mem _ x t hl))
+          have hbeq : (tyLookup Γ' x == tyLookup Γ x) = true := hall (x, t) hmem
+          rw [hl'] at hbeq
+          exact absurd (eq_of_beq hbeq) (by rw [hl]; simp)
+  | some t' =>
+      have hmem : (x, t') ∈ Γ' ++ Γ :=
+        List.mem_append.mpr (Or.inl (tyLookup_pair_mem _ x t' hl'))
+      have hbeq : (tyLookup Γ' x == tyLookup Γ x) = true := hall (x, t') hmem
+      rw [hl'] at hbeq
+      exact eq_of_beq hbeq
+
+/-- The reflexive envLe under lookup agreement. -/
+theorem envLe_of_lookup_eq (Γ' Γ : TyEnv)
+    (h : ∀ (x : «String»), tyLookup Γ' x = tyLookup Γ x) : envLe Γ' Γ := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro x
+    cases hl' : tyLookup Γ' x with
+    | none =>
+        cases hl : tyLookup Γ x with
+        | none => rfl
+        | some t =>
+            have hnx : tyLookup Γ' x = tyLookup Γ x := h x
+            have hcontra : tyLookup Γ x = none := by rw [← hnx]; exact hl'
+            exact absurd hcontra (by rw [hl]; simp)
+    | some t' =>
+        cases hl : tyLookup Γ x with
+        | none =>
+            have hnx : tyLookup Γ' x = tyLookup Γ x := h x
+            have hcontra : tyLookup Γ' x = none := by rw [hnx]; exact hl
+            exact absurd hcontra (by rw [hl']; simp)
+        | some t => rfl
+  · intro x t' ht'
+    have hl' : tyLookup Γ' x = some t' := mem_opt_eq ht'
+    rw [h x] at hl'
+    exact ⟨t', mem_opt_of_eq hl', tmoves_refl t'⟩
+  · intro x t ht hne
+    have hl : tyLookup Γ x = some t := mem_opt_eq ht
+    rw [← h x] at hl
+    exact ⟨t, mem_opt_of_eq hl, hne, tmoves_refl t⟩
+
+
+
 theorem tyCov_refl (η : HeapCallableTy) (t : Ty) : tyCov η t t := by
   intro a ha
   exact ⟨a, ha, atomCov_refl η a⟩
+
+/-- The reflexive envCov under lookup agreement. -/
+theorem envCov_of_lookup_eq (η : HeapCallableTy) (Γ' Γ : TyEnv)
+    (h : ∀ (x : «String»), tyLookup Γ' x = tyLookup Γ x) : envCov η Γ' Γ := by
+  intro x t' ht'
+  have hl' : tyLookup Γ' x = some t' := mem_opt_eq ht'
+  rw [h x] at hl'
+  cases hlo : tyLookup Γ x with
+  | none => exact absurd hl' (by rw [hlo]; simp)
+  | some t =>
+      have htt : t = t' := Option.some.inj (hlo.symm.trans hl')
+      exact ⟨t, rfl, htt ▸ tyCov_refl η t'⟩
+
+/-- envStable gives the reflexive envLe (the stabilized joined
+    environment is relationally its input). -/
+theorem envStable_envLe (Γ' Γ : TyEnv) (h : envStable Γ' Γ = Bool.true) :
+    envLe Γ' Γ := envLe_of_lookup_eq Γ' Γ (envStable_lookup_eq Γ' Γ h)
+
+/-- envStable gives the reflexive envCov. -/
+theorem envStable_envCov (η : HeapCallableTy) (Γ' Γ : TyEnv)
+    (h : envStable Γ' Γ = Bool.true) : envCov η Γ' Γ :=
+  envCov_of_lookup_eq η Γ' Γ (envStable_lookup_eq Γ' Γ h)
 
 theorem stackCov_refl : ∀ (η : HeapCallableTy) (σ : List Ty), stackCov η σ σ
   | _, [] => True.intro
