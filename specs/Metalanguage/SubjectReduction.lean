@@ -15990,3 +15990,54 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
         exact foldl_mergeTC_fallsCongr fb.falls fb2.falls hfb
           (fun u => checkForList sigs r u x body rest vs')
           (fun u1 u2 hu => ih u1 u2 hu) noFlows noFlows True.intro
+/-- THE CLOSEDNESS LEMMA: at a STABILIZED join, the join round at
+    the joined world is closed. The stability makes w and its
+    joined world worldCongruent; the complete resCongruence layer
+    transfers the body's verdict and gives fallsCongruent falls;
+    loopJoinEnv_congr_falls then gives lookup agreement of the two
+    join rounds — the joined world's round reproduces the stable
+    join. This is the invariant-closure step of the fuel
+    dominations. -/
+theorem join_round_closed (sigs : SigTable) (r : Ty) (w : World)
+    (body : List Instr) (writes : List «String»)
+    (fb : Flows) (hbody : checkSeq sigs r w body = TCResult.flows fb)
+    (hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
+      = Bool.true) :
+    ∃ fbj : Flows,
+      checkSeq sigs r
+        { η := w.η,
+          Γ := loopJoinEnv w.η w.Γ fb.falls writes,
+          σ := w.σ }
+        body = TCResult.flows fbj
+      ∧ ∀ (x : «String»),
+          tyLookup (loopJoinEnv w.η
+            (loopJoinEnv w.η w.Γ fb.falls writes) fbj.falls writes) x
+            = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
+  have hwj : worldCongr w
+      { η := w.η,
+        Γ := loopJoinEnv w.η w.Γ fb.falls writes,
+        σ := w.σ } :=
+    ⟨rfl, rfl, fun x =>
+      (envStable_lookup_eq
+        (Γ' := loopJoinEnv w.η w.Γ fb.falls writes) (Γ := w.Γ) hst x).symm⟩
+  have hres := checkSeq_resCongr sigs r w body
+    { η := w.η,
+      Γ := loopJoinEnv w.η w.Γ fb.falls writes,
+      σ := w.σ }
+    hwj
+  rw [hbody] at hres
+  cases hresj : checkSeq sigs r
+      { η := w.η,
+        Γ := loopJoinEnv w.η w.Γ fb.falls writes,
+        σ := w.σ }
+      body with
+  | reject s why =>
+      rw [hresj] at hres
+      exact (hres : False).elim
+  | flows fbj =>
+      rw [hresj] at hres
+      refine ⟨fbj, rfl, ?_⟩
+      exact loopJoinEnv_congr_falls
+        (envStable_lookup_eq
+          (Γ' := loopJoinEnv w.η w.Γ fb.falls writes) (Γ := w.Γ) hst)
+        (fallsCongr_symm hres)
