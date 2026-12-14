@@ -11821,7 +11821,62 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
     rename_i sigs r w writes body rest site fuel site' why hbody ih1
     simp only [checkLoopIter, hbody]
     exact trivial
-  case case58 => sorry
+  case case58 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
+      fr hrest ih2 ih1
+    intro hsc w' hw
+    have hib := ih2 hsc w' hw
+    rw [hbody] at hib
+    cases hb' : checkSeq sigs r w' body with
+    | reject s why => exact False.elim (by rw [hb'] at hib; exact hib)
+    | flows fb' =>
+        have hfib : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls, worldLe v' u := by
+          rw [hb'] at hib
+          exact hib
+        have hneu' : worldsStacksEmpty fb'.falls = true :=
+          worldsStacksEmpty_cov hfib hstacks
+        have heta : ∀ v' ∈ fb'.falls, v'.η = w'.η := fun v' hv' =>
+          checkSeq_falls_eta sigs r w' body v'
+            (by rw [hb']; exact hv')
+        have hcovj : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls,
+            envCov w.η v'.Γ u.Γ := fun v' hv' => by
+          obtain ⟨u, hu, hle⟩ := hfib v' hv'
+          exact ⟨u, hu, ((heta v' hv').trans hw.1) ▸ hle.2.2.2.1⟩
+        have hΓeq : loopJoinEnv w'.η w'.Γ fb'.falls writes
+            = loopJoinEnv w.η w'.Γ fb'.falls writes :=
+          congrArg (fun η => loopJoinEnv η w'.Γ fb'.falls writes) hw.1
+        have hwj : worldLe
+            { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes }
+            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } := by
+          have hj := loopJoin_worldLe (η := w.η) (xs := writes) hw hw.1 hcovj
+          exact hΓeq ▸ hj
+        have hit := ih1 hsc _ hwj
+        rw [hrest] at hit
+        have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
+          hstable
+        have hr : checkSeq sigs r
+            { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest
+            = TCResult.flows fr := hrest
+        simp only [checkLoopIter, hbody, hb', hstacks, hneu', hst, hr, ite_true]
+        by_cases hst' : envStable
+            (loopJoinEnv w'.η w'.Γ fb'.falls writes) w'.Γ = true
+        · rw [if_pos hst']
+          cases ht' : checkSeq sigs r
+              { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } rest with
+          | reject s why =>
+              exact False.elim (by rw [ht'] at hit; exact hit)
+          | flows fr' =>
+              rw [ht'] at hit
+              exact hit
+        · rw [if_neg hst']
+          -- THE FUEL DOMINATION (IterBelowExit's instance): the refined
+          -- round-world still ITERATES at fuel while the coarse has
+          -- EXITED with the merged flows. The join's monotonicity gives
+          -- the round-worlds' relation (hwj above); the remaining step
+          -- is the refined's further rounds staying below the coarse's
+          -- stabilized exit (join_round_closed's closure) — the named
+          -- domination obligation (issue: for-each SR).
+          sorry
   case case59 =>
     intro hsc w' hw
     rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
@@ -11832,7 +11887,47 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
         { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
     | flows fr => exact absurd hr (hrest fr)
     | reject s why => exact trivial
-  case case60 => sorry
+  case case60 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot
+      ih2 ih1
+    intro hsc w' hw
+    have hib := ih2 hsc w' hw
+    rw [hbody] at hib
+    cases hb' : checkSeq sigs r w' body with
+    | reject s why => exact False.elim (by rw [hb'] at hib; exact hib)
+    | flows fb' =>
+        have hfib : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls, worldLe v' u := by
+          rw [hb'] at hib
+          exact hib
+        have hneu' : worldsStacksEmpty fb'.falls = true :=
+          worldsStacksEmpty_cov hfib hstacks
+        have heta : ∀ v' ∈ fb'.falls, v'.η = w'.η := fun v' hv' =>
+          checkSeq_falls_eta sigs r w' body v'
+            (by rw [hb']; exact hv')
+        have hcovj : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls,
+            envCov w.η v'.Γ u.Γ := fun v' hv' => by
+          obtain ⟨u, hu, hle⟩ := hfib v' hv'
+          exact ⟨u, hu, ((heta v' hv').trans hw.1) ▸ hle.2.2.2.1⟩
+        have hwj : worldLe
+            { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes }
+            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } := by
+          have hΓeq : loopJoinEnv w'.η w'.Γ fb'.falls writes
+              = loopJoinEnv w.η w'.Γ fb'.falls writes :=
+            congrArg (fun η => loopJoinEnv η w'.Γ fb'.falls writes) hw.1
+          have hj := loopJoin_worldLe (η := w.η) (xs := writes) hw hw.1 hcovj
+          exact hΓeq ▸ hj
+        simp only [checkLoopIter, hbody, hb', hstacks, hneu']
+        rw [if_neg hnot]
+        by_cases hst' : envStable
+            (loopJoinEnv w'.η w'.Γ fb'.falls writes) w'.Γ = true
+        · rw [if_pos hst']
+          -- THE FUEL DOMINATION (ExitAboveIter's instance): the refined
+          -- has EXITED at its stabilized join while the coarse still
+          -- ITERATES from its join world. The named domination
+          -- obligation (issue: for-each SR).
+          sorry
+        · rw [if_neg hst']
+          exact ih1 hsc _ hwj
   case case61 =>
     intro hsc w' hw
     rename_i sigs r w writes body rest site fuel fb hflows hneu ih
