@@ -469,6 +469,34 @@ theorem loopJoinEnv_eq (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
     loopJoinEnv η Γ falls xs
       = xs.filterMap (joinBinding η Γ falls) ++ Γ := rfl
 
+
+/-- The join binding is congruent under lookup agreement (the cur
+    part reads Γ through tyLookup; the gen part reads only the
+    falls). -/
+theorem joinBinding_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
+    (falls : Worlds) (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x)
+    (x : «String») :
+    joinBinding η Γ1 falls x = joinBinding η Γ2 falls x := by
+  unfold joinBinding
+  congr 1
+  rw [hΓ x]
+
+/-- The join is lookup-congruent under lookup agreement of the
+    inputs (the joined pairs agree; the fallback envs agree). -/
+theorem loopJoinEnv_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
+    {falls : Worlds} {xs : List «String»}
+    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
+    ∀ (x : «String»), tyLookup (loopJoinEnv η Γ1 falls xs) x
+      = tyLookup (loopJoinEnv η Γ2 falls xs) x := by
+  intro x
+  rw [loopJoinEnv_eq, loopJoinEnv_eq, tyLookup_append, tyLookup_append]
+  have hfm : xs.filterMap (joinBinding η Γ1 falls)
+      = xs.filterMap (joinBinding η Γ2 falls) := by
+    exact congrArg (fun f => List.filterMap f xs)
+      (funext (joinBinding_congr falls hΓ))
+  rw [hfm, hΓ x]
+
+
 /-- Every joined pair's binding is eraseDups (cur ++ gen). -/
 theorem joinBinding_shape (η : HeapCallableTy) (Γ : TyEnv)
     (falls : Worlds) :
