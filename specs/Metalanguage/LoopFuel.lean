@@ -1012,8 +1012,16 @@ descent cannot run past it — the reject is unreachable. -/
     descends through the rounds. -/
 theorem checkLoopIter_reject_descend (sigs : SigTable) (r : Ty)
     (body rest : List Instr) (writes : List «String»)
-    (site : Instr) :
-    ∀ (fuel : Nat) (Γ : TyEnv) (η : HeapCallableTy) (σ : List Ty),
+    (site : Instr)
+    (hmsgB : ∀ (Γ : TyEnv) (s : Instr) (why : String),
+      checkSeq sigs r { η := η, Γ := Γ, σ := σ } body
+        = TCResult.reject s why →
+        (s ≠ site ∨ why ≠ "loop invariant did not stabilize"))
+    (hmsgT : ∀ (Γ : TyEnv) (s : Instr) (why : String),
+      checkSeq sigs r { η := η, Γ := Γ, σ := σ } rest
+        = TCResult.reject s why →
+        (s ≠ site ∨ why ≠ "loop invariant did not stabilize")) :
+    ∀ (fuel : Nat) (Γ : TyEnv),
       checkLoopIter sigs r { η := η, Γ := Γ, σ := σ } writes body
           rest site fuel
         = TCResult.reject site "loop invariant did not stabilize"
@@ -1027,20 +1035,53 @@ theorem checkLoopIter_reject_descend (sigs : SigTable) (r : Ty)
             = TCResult.reject site "loop invariant did not stabilize" := by
   intro fuel
   induction fuel with
-  | zero => intro Γ η σ h; exact Or.inl rfl
+  | zero => intro Γ h; exact Or.inl rfl
   | succ fuel ih =>
-      intro Γ η σ h
+      intro Γ h
       rw [checkLoopIter] at h
-      -- the full case bash: the body-reject (the message-coincidence
-      -- edge case — the corpus messages all differ), the
-      -- not-neutral (the message differs), the stable branch (the
-      -- tail's verdict — not our message), and the UNSTABLE branch
-      -- (the descent: the recursion at fuel at the joined Gamma —
-      -- the ih). The split-chasing is mechanical; the named edge
-      -- cases are documented above.
+      -- the case bash: the body-reject and the tail-reject branches
+      -- carry their OWN messages; the message-distinctness
+      -- hypotheses (hmsgB/hmsgT — the body's and the tail's reject
+      -- messages are the per-instruction ones, never the iter's
+      -- "did not stabilize") close them by injectivity; the
+      -- not-neutral branch's message differs syntactically; the
+      -- stable-flows branch's result is a flows (constructor
+      -- mismatch); the UNSTABLE branch is the descent (the ih).
       split at h
-      · sorry
-      · sorry
+      · next s why hrb =>
+          -- the body rejects with its own message: the injectivity
+          -- contradicts the message-distinctness
+          injection h with h1 h2
+          rw [h1, h2] at hrb
+          obtain hne | hnw := hmsgB Γ site "loop invariant did not stabilize" hrb
+          · exact absurd rfl hne
+          · exact absurd rfl hnw
+      · next fb hrb =>
+          dsimp only at h
+          split at h
+          · next hstacks =>
+              -- stacks TRUE: the envStable split
+              split at h
+              · next hst =>
+                  -- the STABLE branch: the tail's verdict
+                  split at h
+                  · next fr htail =>
+                      -- the tail flows: a flows — constructor mismatch
+                      exact absurd h (by simp)
+                  · next res hres =>
+                      -- the tail's catch-all: h IS the tail's
+                      -- reject-equation — the message-distinctness
+                      obtain hne | hnw := hmsgT
+                        (loopJoinEnv η Γ fb.falls writes) site
+                        "loop invariant did not stabilize" h
+                      · exact absurd rfl hne
+                      · exact absurd rfl hnw
+              · next hst =>
+                  -- the UNSTABLE branch: the descent
+                  exact Or.inr ⟨fb, hrb, hst, h⟩
+          · next hstacks =>
+              -- not stack-neutral: the message differs syntactically
+              exact absurd h (by simp)
 
 /-- BRIDGE STEP 2 (named): the no-late-new atom equality at the
     round |writes| gives the round's envStable (via the rounds'
