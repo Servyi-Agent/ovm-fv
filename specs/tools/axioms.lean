@@ -155,6 +155,8 @@ import Metalanguage.LoopFuel
 #print axioms envCov_getD_tyle
 #print axioms loopJoinEnv_envLe_le
 #print axioms loopJoin_worldLeR
+#print axioms loopJoinEnv_envLe_full
+#print axioms loopJoin_worldLe
 -- the iteration covariance (the compositional structure)
 #print axioms specLeR_reject_left
 #print axioms specLeR_falls_cov

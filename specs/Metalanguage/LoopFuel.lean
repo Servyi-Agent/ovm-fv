@@ -1628,6 +1628,52 @@ theorem loopJoinEnv_nonempty {η : HeapCallableTy} {Γ' Γ : TyEnv}
           | nil => exact absurd hnp (by simp)
           | cons b bs => exact List.cons_ne_nil b bs
 
+/-- The join's FULL envLe: all three components. With the
+    notPresent (unbound | bound) join, component 1 holds by
+    construction (both sides bind exactly the written vars), and
+    component 3 (the nonempty recovery with tyLe) holds under
+    TsPreserved: the recovered refined binding is the one whose
+    every atom is covered by component 2 (the lookup is a single
+    binding, so the covered target IS the coarse binding). This
+    supersedes the relaxed envLeR for the full-specLe layer. -/
+theorem loopJoinEnv_envLe_full {η : HeapCallableTy} {Γ' Γ : TyEnv}
+    {falls' falls : Worlds} {xs : List «String»}
+    (hle : envLe Γ' Γ)
+    (hcovΓ : envCov η Γ' Γ)
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ)
+    (hts : TsPreserved falls' falls xs) :
+    envLe (loopJoinEnv η Γ' falls' xs) (loopJoinEnv η Γ falls xs) := by
+  have hc12 := loopJoinEnv_envLe hle hcovΓ hcov hts
+  refine ⟨hc12.1, hc12.2, ?_⟩
+  intro x t ht hne
+  obtain ⟨t', ht', hne'⟩ := loopJoinEnv_nonempty hle hts x t ht hne
+  obtain ⟨t2, ht2, hty⟩ := hc12.2 x t' ht'
+  have hopt : tyLookup (loopJoinEnv η Γ falls xs) x = some t := mem_option_eq ht
+  have hopt2 : tyLookup (loopJoinEnv η Γ falls xs) x = some t2 := mem_option_eq ht2
+  have hteq : t2 = t := Option.some.inj (hopt2.symm.trans hopt)
+  exact ⟨t', ht', hne', hteq ▸ hty⟩
+
+/-- The join's full worldLe: the per-round step as a full world
+    relation. This is the worldLe upgrade of loopJoin_worldLeR —
+    under the full envLe of the inputs, the falls' envCov coverage,
+    and TsPreserved (the binding-collection preservation), the
+    joined worlds are related by the FULL worldLe. -/
+theorem loopJoin_worldLe {η : HeapCallableTy} {w' w : World}
+    {falls' falls : Worlds} {xs : List «String»}
+    (hw : worldLe w' w)
+    (hη : w'.η = η)
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ)
+    (hts : TsPreserved falls' falls xs) :
+    worldLe { w' with Γ := loopJoinEnv η w'.Γ falls' xs }
+            { w with Γ := loopJoinEnv η w.Γ falls xs } := by
+  obtain ⟨hηw, hΓ, hσ, hcovΓ, hcovσ⟩ := hw
+  refine ⟨hηw, ?_, hσ, ?_, hcovσ⟩
+  · exact loopJoinEnv_envLe_full (Γ' := w'.Γ) (Γ := w.Γ) hΓ (hη ▸ hcovΓ) hcov hts
+  · show envCov w'.η (loopJoinEnv η w'.Γ falls' xs)
+        (loopJoinEnv η w.Γ falls xs)
+    rw [hη]
+    exact loopJoinEnv_envCov (Γ' := w'.Γ) (Γ := w.Γ) (hη ▸ hcovΓ) hcov
+
 /-- The join is monotone under the relaxed relation (the per-round
     step of the user's induction): a refined binding below a coarse
     binding, plus the falls' coverage, gives the refined JOIN below
