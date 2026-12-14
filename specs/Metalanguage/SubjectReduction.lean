@@ -13752,22 +13752,78 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
       (split1 x [VTy.notPresent] w) (fun u => checkSeq sigs r u rest)
       (split1_worlds_eta x [VTy.notPresent] w)
       (fun u hu v hv => (ih u v hv).trans (split1_worlds_eta x [VTy.notPresent] w u hu)) v hv
-  case case9 => sorry
-  case case10 => sorry
-  case case11 => sorry
-  case case12 => sorry
-  case case13 => sorry
-  case case14 => sorry
-  case case15 => sorry
-  case case16 => sorry
-  case case17 => sorry
-  case case18 => sorry
-  case case19 => sorry
+  case case9 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case10 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case11 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case12 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case13 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case14 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case15 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case16 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case17 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case18 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case19 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
   case case20 => sorry
   case case21 => sorry
-  case case22 => sorry
-  case case23 => sorry
-  case case24 => sorry
+  case case22 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case23 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
+  case case24 =>
+    rename_i ih
+    intro v hv
+    rw [checkSeq] at hv
+    exact ih v hv
   case case25 => sorry
   case case26 => sorry
   case case27 => sorry
