@@ -11450,13 +11450,14 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     rename_i sigs r w writes body rest site fuel
     exact (∀ (s : Instr) (why : String),
       checkLoopIter sigs r w writes body rest site fuel
-        = TCResult.reject s why → ifuel s ≤ sfuel body + sfuel rest : Prop)
+        = TCResult.reject s why →
+        ifuel s ≤ Nat.max (ifuel site) (sfuel body + sfuel rest) : Prop)
   case motive3 =>
     rename_i sigs r w x body rest elems
     exact (∀ (s : Instr) (why : String),
       checkForList sigs r w x body rest elems
         = TCResult.reject s why →
-        ifuel s ≤ sfuel body + sfuel rest : Prop)
+        ifuel s ≤ sfuel body + sfuel rest + 3 : Prop)
   case case1 =>
     rename_i sigs r w
     intro s why h
@@ -12015,7 +12016,7 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
       | isValue vv =>
           cases vv with
           | listV vs =>
-              have hk : sfuel body + sfuel rest
+              have hk : sfuel body + sfuel rest + 3
                   ≤ sfuel (Instr.kForStart x body :: rest) := by
                 have hkf : ifuel (Instr.kForStart x body)
                     = sfuel body + 4 := rfl
@@ -12034,12 +12035,13 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
               dsimp only at hJa
               obtain hl | hr := mergeTC_reject_elim hJa
               · exact Nat.le_trans (ih2 s why hl) (Nat.le_add_left _ _)
-              · have hk : sfuel body + sfuel rest
+              · have hkf : ifuel (Instr.kForStart x body)
+                    = sfuel body + 4 := rfl
+                have hk : Nat.max (ifuel (Instr.kForStart x body))
+                    (sfuel body + sfuel rest)
                     ≤ sfuel (Instr.kForStart x body :: rest) := by
-                  have hkf : ifuel (Instr.kForStart x body)
-                      = sfuel body + 4 := rfl
                   rw [sfuel_cons, hkf]
-                  omega
+                  exact Nat.max_le.mpr ⟨by omega, by omega⟩
                 exact Nat.le_trans (ih1 s why hr) hk
           | undef | null | bool | num | str | obj _ | desc =>
               dsimp only at hJa
@@ -12071,8 +12073,8 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     simp only [checkSeq] at h
     have hk : ifuel (Instr.kForBody x elems body)
         = (sfuel body + 3) * (elems.length + 2) + 1 := rfl
-    have hge : sfuel body + sfuel rest ≤ ifuel (Instr.kForBody x elems body)
-        + sfuel rest := by
+    have hge : sfuel body + sfuel rest + 3
+        ≤ ifuel (Instr.kForBody x elems body) + sfuel rest := by
       have h2 : 2 ≤ elems.length + 2 := by omega
       have hmul : (sfuel body + 3) * 2
           ≤ (sfuel body + 3) * (elems.length + 2) :=
@@ -12160,6 +12162,13 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
           · obtain ⟨u', hu', hJu'⟩ := hwit
             exact Nat.le_trans (ih1 u' s why hJu') (Nat.le_add_left _ _)
     all_goals assumption
+  case case56 =>
+    rename_i sigs r w writes body rest site
+    intro s why h
+    simp only [checkLoopIter] at h
+    injection h with h1 h2
+    rw [← h1]
+    exact Nat.le_max_left _ _
   case case57 =>
     rename_i sigs r w writes body rest site fuel s1 w1 hbody ih
     intro s why h
@@ -12168,7 +12177,8 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     rw [hbody] at h
     dsimp only at h
     injection h with h1 h2
-    exact h1 ▸ Nat.le_trans (ih s1 w1 hbody) (Nat.le_add_right _ _)
+    exact h1 ▸ Nat.le_trans (ih s1 w1 hbody)
+      (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_max_right _ _))
   case case58 =>
     rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
       fr hrest ih2 ih1
@@ -12194,7 +12204,8 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
         rw [hr] at h
         dsimp only at h
         injection h with h1 h2
-        exact h1 ▸ Nat.le_trans (ih1 s2 why2 hr) (Nat.le_add_left _ _)
+        exact h1 ▸ Nat.le_trans (ih1 s2 why2 hr)
+          (Nat.le_trans (Nat.le_add_left _ _) (Nat.le_max_right _ _))
   case case60 =>
     rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot
       ih2 ih1
@@ -12207,12 +12218,14 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     rename_i sigs r w writes body rest site fuel fb hbody hneu ih
     intro s why h
     simp only [checkLoopIter, hbody, if_neg hneu] at h
-    sorry
+    injection h with h1 h2
+    rw [← h1]
+    exact Nat.le_max_left _ _
   case case62 =>
     rename_i sigs r w x body rest ih
     intro s why h
     simp only [checkForList] at h
-    exact Nat.le_trans (ih s why h) (Nat.le_add_left _ _)
+    exact Nat.le_trans (ih s why h) (by omega)
   case case63 =>
     rename_i sigs r w x body rest v0 vs' s1 w1 hblock ih
     intro s why h
@@ -12220,10 +12233,12 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     rw [hblock] at h
     dsimp only at h
     injection h with h1 h2
-    -- the motive3's bound admits the block's cost: the ifuel (kEval (const v0))
-    -- is efuel (const v0) + 1 and the goal has sfuel body + sfuel rest on the
-    -- RIGHT; the case needs the MOTIVE3 restated to include the block's cost.
-    sorry
+    exact h1 ▸ Nat.le_trans (ih s1 w1 hblock) (by
+      have h1 : ifuel (Instr.kEval (Expr.const v0)) = efuel (Expr.const v0) + 1 := rfl
+      have h2 : ifuel (Instr.kSet x) = 1 := rfl
+      have h3 : efuel (Expr.const v0) = 1 := by simp [efuel]
+      rw [sfuel_cons, sfuel_cons, h1, h2, h3]
+      omega)
   case case64 =>
     rename_i sigs r w x body rest v0 vs' fb hblock ih2 ih1
     intro s why h
@@ -12234,7 +12249,6 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
       exact absurd hinit (by intro hc; exact TCResult.noConfusion hc)
     · obtain ⟨u', hu', hJu'⟩ := hwit
       exact ih1 u' s why hJu'
-  all_goals sorry
 
 set_option maxHeartbeats 4000000 in
 theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List Instr)
