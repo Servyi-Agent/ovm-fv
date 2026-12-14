@@ -9165,7 +9165,7 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
     rename_i sigs r w writes body rest site fuel site' why hbody ih1
     simp only [checkLoopIter, hbody]
     exact trivial
-  case case58 => sorry
+  case case58 => trace_state; sorry
   case case59 =>
     intro hsc w' hw
     rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
@@ -9176,7 +9176,7 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
         { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
     | flows fr => exact absurd hr (hrest fr)
     | reject s why => exact trivial
-  case case60 => sorry
+  case case60 => trace_state; sorry
   case case61 =>
     intro hsc w' hw
     rename_i sigs r w writes body rest site fuel fb hflows hneu ih
