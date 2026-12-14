@@ -11455,7 +11455,8 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     rename_i sigs r w x body rest elems
     exact (∀ (s : Instr) (why : String),
       checkForList sigs r w x body rest elems
-        = TCResult.reject s why → ifuel s ≤ sfuel body + sfuel rest : Prop)
+        = TCResult.reject s why →
+        ifuel s ≤ sfuel body + sfuel rest : Prop)
   case case1 =>
     rename_i sigs r w
     intro s why h
@@ -12136,6 +12137,55 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     rw [← h1]
     simp [ifuel, sfuel]
     all_goals assumption
+  case case55 =>
+    rename_i sigs r w i rest d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13
+      d14 d15 d16 d17 d18 d19 d20 d21 d22 d23 d24 d25 d26 d27 ws hstep ih1
+    intro s why h
+    rw [checkSeq, hstep] at h
+    · dsimp only at h
+      cases hne : ws with
+      | nil =>
+          rw [hne] at h
+          rw [forkTC] at h
+          injection h with h1 h2
+          rw [← h1]
+          simp [ifuel, sfuel]
+      | cons u us =>
+          rw [hne] at h
+          simp only [forkTC] at h
+          obtain hinit | hwit := foldl_mergeTC_reject_elim
+            (u :: us) vacOk s why h
+          · obtain ⟨s', w', hinit⟩ := hinit
+            exact absurd hinit (by intro hc; exact TCResult.noConfusion hc)
+          · obtain ⟨u', hu', hJu'⟩ := hwit
+            exact Nat.le_trans (ih1 u' s why hJu') (Nat.le_add_left _ _)
+    all_goals assumption
+  case case57 => sorry
+  case case58 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
+      fr hrest ih2 ih1
+    intro s why h
+    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
+      hstable
+    have hr : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest
+        = TCResult.flows fr := hrest
+    simp only [checkLoopIter, hbody, hstacks, hst, hr] at h
+    exact absurd h (by simp)
+  case case59 => sorry
+  case case60 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot
+      ih2 ih1
+    intro s why h
+    have hnot' : ¬(envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
+        = true) := hnot
+    simp only [checkLoopIter, hbody, hstacks, if_neg hnot'] at h
+    sorry
+  case case61 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hneu ih
+    intro s why h
+    simp only [checkLoopIter, hbody, if_neg hneu] at h
+    sorry
   all_goals sorry
 
 set_option maxHeartbeats 4000000 in
