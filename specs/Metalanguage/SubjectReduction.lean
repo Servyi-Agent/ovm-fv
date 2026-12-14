@@ -13841,10 +13841,32 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     exact markThrow_falls_eta sigs
       (Expr.isBoolVal b (Expr.call f [Expr.nv x])) _ ih v hv
   case case28 => sorry
-  case case29 => sorry
-  case case30 => sorry
-  case case31 => sorry
-  case case32 => sorry
+  case case29 =>
+    rename_i hnone
+    intro v hv
+    rw [checkSeq, hnone] at hv
+    · exact absurd hv (by simp [fallsOf])
+    all_goals assumption
+  case case30 =>
+    rename_i hsome ih
+    intro v hv
+    rw [checkSeq, hsome] at hv
+    · exact markThrow_falls_eta _ _ _ ih v hv
+    all_goals assumption
+  case case31 =>
+    rename_i sigs r w x rest f b dec hsome ih
+    intro v hv
+    rw [checkSeq, hsome] at hv
+    · exact forkTC_falls_eta (X := w.η) (Instr.kTestVar x (Prim.pPred f b))
+        (splitP1Und x b dec w) (fun u => checkSeq sigs r u rest)
+        (splitP1Und_worlds_eta x b dec w)
+        (fun u hu v hv => (ih u v hv).trans (splitP1Und_worlds_eta x b dec w u hu)) v hv
+    all_goals assumption
+  case case32 =>
+    rename_i sigs r w x rest f hdec hnone
+    intro v hv
+    rw [checkSeq, hdec, hnone] at hv
+    exact absurd hv (by simp [fallsOf])
   case case33 => sorry
   case case34 => sorry
   case case35 => sorry
