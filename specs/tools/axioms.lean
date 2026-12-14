@@ -165,6 +165,7 @@ import Metalanguage.LoopFuel
 #print axioms fallsCongr_append
 #print axioms mergeTC_resCongr
 #print axioms forkTC_congr
+#print axioms step1_congr
 #print axioms split1_congr
 #print axioms envStable_lookup_eq
 #print axioms envLe_of_lookup_eq
