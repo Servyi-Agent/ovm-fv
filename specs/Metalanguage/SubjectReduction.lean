@@ -11885,13 +11885,30 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
               rw [ht'] at hit
               exact hit
         · rw [if_neg hst']
-          -- THE FUEL DOMINATION (IterBelowExit's instance): the refined
-          -- round-world still ITERATES at fuel while the coarse has
-          -- EXITED with the merged flows. The join's monotonicity gives
-          -- the round-worlds' relation (hwj above); the remaining step
-          -- is the refined's further rounds staying below the coarse's
-          -- stabilized exit (join_round_closed's closure) — the named
-          -- domination obligation (issue: for-each SR).
+          -- THE FUEL DOMINATION (IterBelowExit's instance). NOTE THE
+          -- MOTIVE2 DESIGN ISSUE discovered here: the STRICT specLe
+          -- motive at the UNIVERSAL fuel is FALSE at fuel+1 = 1: the
+          -- w'-round-1 unstable (the refined's join legitimately takes
+          -- more rounds — its smaller bindings make the gen-part stick
+          -- out) sends the LHS to the recursion at fuel = 0, which
+          -- REJECTS ("loop invariant did not stabilize"), while the
+          -- coarse exits with the merged flows — and specLe (reject)
+          -- (flows) is False by definition. The motive2 must be the
+          -- RELAXED specLeR (the reject-escape: a reject is a correct
+          -- more-precise verdict, exactly the relaxed layer's reading)
+          -- for the loop; the checkSeq-level stays strict because the
+          -- kForStart-merge absorbs the escape (the merge's falls are
+          -- the append: a rejecting iter contributes no falls, and the
+          -- tail-part's domination carries the pointwise cover).
+          -- With the relaxed motive2 the fuel-domination is provable
+          -- by fuel-induction (0: Or.inl; the recursion: the IH at
+          -- the round-world, whose worldLe-below-the-stable-join
+          -- invariant is preserved by loopJoin_worldLe + the body's
+          -- falls-domination; the stable-exit: the tail's domination
+          -- at the joined worlds) — needs the body-domination at the
+          -- J-world (join_round_closed's fbj) as the induction's
+          -- hypothesis shape. The named domination obligation
+          -- (issue: for-each SR).
           sorry
   case case59 =>
     intro hsc w' hw
