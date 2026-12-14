@@ -14042,8 +14042,23 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     refine ih1 v ?_
     rw [hrest]
     exact hv
-  case case59 => sorry
-  case case60 => sorry
+  case case59 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable hrest ih2 ih1
+    intro v hv
+    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true := hstable
+    simp only [checkLoopIter, hbody, hstacks, hst] at hv
+    cases hr : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
+    | flows fr => exact absurd hr (hrest fr)
+    | reject s why => exact absurd hv (by simp [fallsOf, hr])
+  case case60 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hneu ih2 ih1
+    intro v hv
+    rw [checkLoopIter, hbody] at hv
+    dsimp only at hv
+    split at hv
+    · exact ih1 v hv
+    · exact ih1 v hv
   case case61 => sorry
   case case62 =>
     rename_i sigs r w x body rest ih
