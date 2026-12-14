@@ -11295,6 +11295,27 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     intro s why h
     rw [checkSeq, hnone] at h
     exact Nat.le_trans (ih s why h) (Nat.le_add_left _ _)
+  case case8 =>
+    rename_i sigs r w x rest S hsome ih
+    intro s why h
+    rw [checkSeq, hsome] at h
+    dsimp only at h
+    cases hne : split1 x [.notPresent] w with
+    | nil =>
+        rw [hne] at h
+        rw [forkTC] at h
+        injection h with h1 h2
+        rw [← h1]
+        simp [ifuel, sfuel]
+    | cons u us =>
+        rw [hne] at h
+        simp only [forkTC] at h
+        obtain hinit | hwit := foldl_mergeTC_reject_elim
+          (u :: us) noFlows s why h
+        · obtain ⟨s', w', hinit⟩ := hinit
+          exact absurd hinit (by simp [noFlows])
+        · obtain ⟨u', hu', hJu'⟩ := hwit
+          exact Nat.le_trans (ih u' s why hJu') (Nat.le_add_left _ _)
   case case9 =>
     rename_i sigs r w x rest ih
     intro s why h
@@ -11359,35 +11380,59 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
       have hk2 : ifuel (Instr.kTestVar x Prim.pIsNull) = 1 := rfl
       rw [sfuel_cons, sfuel_cons]; omega)
   case case16 =>
-    rename_i ih
+    rename_i sigs r w x rest ih
     intro s why h
     rw [checkSeq] at h
-    sorry
+    exact Nat.le_trans (ih s why h) (by
+      have hk : 1 ≤ ifuel (Instr.kEval (Expr.isNullOrUnd (Expr.nv x))) :=
+        Nat.succ_le_succ (Nat.zero_le (efuel (Expr.isNullOrUnd (Expr.nv x))))
+      have hk2 : ifuel (Instr.kTestVar x Prim.pNullOrUnd) = 1 := rfl
+      rw [sfuel_cons, sfuel_cons]; omega)
   case case17 =>
-    rename_i ih
+    rename_i sigs r w x rest ih
     intro s why h
     rw [checkSeq] at h
-    sorry
+    exact Nat.le_trans (ih s why h) (by
+      have hk : 1 ≤ ifuel (Instr.kEval (Expr.isBoolVal Bool.true (Expr.nv x))) :=
+        Nat.succ_le_succ (Nat.zero_le (efuel (Expr.isBoolVal Bool.true (Expr.nv x))))
+      have hk2 : ifuel (Instr.kTestVar x Prim.pIsTrue) = 1 := rfl
+      rw [sfuel_cons, sfuel_cons]; omega)
   case case18 =>
-    rename_i ih
+    rename_i sigs r w x rest ih
     intro s why h
     rw [checkSeq] at h
-    sorry
+    exact Nat.le_trans (ih s why h) (by
+      have hk : 1 ≤ ifuel (Instr.kEval (Expr.isBoolVal Bool.false (Expr.nv x))) :=
+        Nat.succ_le_succ (Nat.zero_le (efuel (Expr.isBoolVal Bool.false (Expr.nv x))))
+      have hk2 : ifuel (Instr.kTestVar x Prim.pIsFalse) = 1 := rfl
+      rw [sfuel_cons, sfuel_cons]; omega)
   case case19 =>
-    rename_i ih
-    intro s why h
+    rename_i sigs r w sstr x rest ih
+    intro site why h
     rw [checkSeq] at h
-    sorry
+    exact Nat.le_trans (ih site why h) (by
+      have hk : 1 ≤ ifuel (Instr.kEval (Expr.isStrVal sstr (Expr.nv x))) :=
+        Nat.succ_le_succ (Nat.zero_le (efuel (Expr.isStrVal sstr (Expr.nv x))))
+      have hk2 : ifuel (Instr.kTestVar x (Prim.pIsStr sstr)) = 1 := rfl
+      rw [sfuel_cons, sfuel_cons]; omega)
   case case20 =>
-    rename_i ih
+    rename_i sigs r w x rest ih
     intro s why h
     rw [checkSeq] at h
-    sorry
+    exact Nat.le_trans (ih s why h) (by
+      have hk : 1 ≤ ifuel (Instr.kEval (Expr.isNormalC (Expr.nv x))) :=
+        Nat.succ_le_succ (Nat.zero_le (efuel (Expr.isNormalC (Expr.nv x))))
+      have hk2 : ifuel (Instr.kTestVar x Prim.pIsNormalC) = 1 := rfl
+      rw [sfuel_cons, sfuel_cons]; omega)
   case case21 =>
-    rename_i ih
+    rename_i sigs r w x rest ih
     intro s why h
     rw [checkSeq] at h
-    sorry
+    exact Nat.le_trans (ih s why h) (by
+      have hk : 1 ≤ ifuel (Instr.kEval (Expr.isThrowC (Expr.nv x))) :=
+        Nat.succ_le_succ (Nat.zero_le (efuel (Expr.isThrowC (Expr.nv x))))
+      have hk2 : ifuel (Instr.kTestVar x Prim.pIsThrowC) = 1 := rfl
+      rw [sfuel_cons, sfuel_cons]; omega)
   all_goals sorry
 
 set_option maxHeartbeats 4000000 in
