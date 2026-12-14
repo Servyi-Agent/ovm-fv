@@ -14003,7 +14003,42 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     simp only [checkSeq, hpop, fallsOf] at hv
     exact absurd hv (by simp)
-  case case48 => sorry
+  case case48 =>
+    rename_i sigs r w x body rest hpop ts σ' hσ w₀ ih3 ih2 ih1
+    intro v hv
+    rw [checkSeq, hpop] at hv
+    dsimp only at hv
+    rw [hσ] at hv
+    dsimp only at hv
+    refine foldl_mergeTC_falls_eta (X := w.η) ts _ vacOk ?_ ?_ v hv
+    · exact fun v' hv' => absurd hv' (by simp [fallsOf, vacOk])
+    · intro a ha v2 hv2
+      cases a with
+      | isValue vv =>
+          cases vv with
+          | listV vs => exact ih3 vs v2 hv2
+          | undefined => exact absurd hv2 (by simp [fallsOf])
+          | null => exact absurd hv2 (by simp [fallsOf])
+          | boolean _ => exact absurd hv2 (by simp [fallsOf])
+          | number _ => exact absurd hv2 (by simp [fallsOf])
+          | str _ => exact absurd hv2 (by simp [fallsOf])
+          | obj _ => exact absurd hv2 (by simp [fallsOf])
+          | descV _ => exact absurd hv2 (by simp [fallsOf])
+          | compl _ _ => exact absurd hv2 (by simp [fallsOf])
+      | anyValue cc =>
+          cases cc with
+          | list => exact mergeTC_falls_eta _ _ ih2 ih1 v2 hv2
+          | undef => exact absurd hv2 (by simp [fallsOf])
+          | null => exact absurd hv2 (by simp [fallsOf])
+          | bool => exact absurd hv2 (by simp [fallsOf])
+          | num => exact absurd hv2 (by simp [fallsOf])
+          | str => exact absurd hv2 (by simp [fallsOf])
+          | obj _ => exact absurd hv2 (by simp [fallsOf])
+          | desc => exact absurd hv2 (by simp [fallsOf])
+      | complN _ => exact absurd hv2 (by simp [fallsOf])
+      | complT => exact absurd hv2 (by simp [fallsOf])
+      | desc _ => exact absurd hv2 (by simp [fallsOf])
+      | notPresent => exact absurd hv2 (by simp [fallsOf])
   case case49 =>
     rename_i hpop hnil
     intro v hv
