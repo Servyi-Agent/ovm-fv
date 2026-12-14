@@ -11406,6 +11406,14 @@ theorem checkRepeatTestAux_site {sigs : SigTable} {r : Ty} {w : World}
             rw [← h1]
             simp [ifuel, sfuel]
 
+/-- markDebt passes a reject through unchanged. -/
+theorem markDebt_reject_passthrough {X : TCResult} {s : Instr} {why : String}
+    (h : markDebt why X = TCResult.reject s why') :
+    X = TCResult.reject s why' := by
+  cases X with
+  | reject s1 w1 => exact h
+  | flows f => exact absurd h (by simp [markDebt])
+
 /-! ## The reject-site provenance (the message-distinctness
 layer's foundation).
 
@@ -12042,6 +12050,92 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
           injection hJa with h1 h2
           rw [← h1]
           simp [ifuel, sfuel]
+  case case49 =>
+    rename_i sigs r w x body rest hpop hnil
+    intro s why h
+    rw [checkSeq, hpop, hnil] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case50 =>
+    rename_i sigs r w x body rest ts σ' hpop
+    intro s why h
+    simp only [checkSeq, hpop] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case51 =>
+    rename_i sigs r w x elems body rest ih
+    intro s why h
+    simp only [checkSeq] at h
+    have hk : ifuel (Instr.kForBody x elems body)
+        = (sfuel body + 3) * (elems.length + 2) + 1 := rfl
+    have hge : sfuel body + sfuel rest ≤ ifuel (Instr.kForBody x elems body)
+        + sfuel rest := by
+      have h2 : 2 ≤ elems.length + 2 := by omega
+      have hmul : (sfuel body + 3) * 2
+          ≤ (sfuel body + 3) * (elems.length + 2) :=
+        Nat.mul_le_mul_left _ h2
+      rw [hk]
+      omega
+    exact Nat.le_trans (ih s why h) hge
+  case case52 =>
+    rename_i sigs r w rest hσ
+    intro s why h
+    simp only [checkSeq, hσ] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case53 =>
+    rename_i sigs r w rest ts σ' hσ ih1
+    intro s why h
+    rw [checkSeq, hσ] at h
+    dsimp only at h
+    obtain hinit | hwit := foldl_mergeTC_reject_elim ts vacOk s why h
+    · obtain ⟨s', w', hinit⟩ := hinit
+      exact absurd hinit (by simp [vacOk])
+    · obtain ⟨a, ha, hJa⟩ := hwit
+      cases a with
+      | isValue bv =>
+          cases bv with
+          | boolean b =>
+              cases b with
+              | true =>
+                  dsimp only at hJa
+                  exact Nat.le_trans (ih1 s why hJa) (Nat.le_add_left _ _)
+              | false =>
+                  dsimp only at hJa
+                  exact Nat.le_trans (ih1 s why (markDebt_reject_passthrough hJa))
+                    (Nat.le_add_left _ _)
+          | undefined | null | number _ | str _ | obj _
+          | listV _ | descV _ | compl _ _ =>
+              dsimp only at hJa
+              injection hJa with h1 h2
+              rw [← h1]
+              simp [ifuel, sfuel]
+      | complN _ | complT | desc _ | notPresent =>
+          dsimp only at hJa
+          injection hJa with h1 h2
+          rw [← h1]
+          simp [ifuel, sfuel]
+      | anyValue cc =>
+          cases cc with
+          | bool =>
+              exact Nat.le_trans (ih1 s why (markDebt_reject_passthrough hJa))
+                (Nat.le_add_left _ _)
+          | undef => dsimp only at hJa; injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+          | null | num | str | list | obj _ | desc =>
+              dsimp only at hJa; injection hJa with h1 h2; rw [← h1]; simp [ifuel, sfuel]
+  case case54 =>
+    rename_i hstep
+    intro s why h
+    rw [checkSeq] at h
+    rw [hstep] at h
+    dsimp only at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+    all_goals assumption
   all_goals sorry
 
 set_option maxHeartbeats 4000000 in
