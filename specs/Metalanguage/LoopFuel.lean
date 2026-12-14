@@ -1757,6 +1757,26 @@ theorem specLeR_falls_cov {fb' fb : Flows}
       exact absurd hs (by simp)
   | inr hspec => exact hspec v hv
 
+/-- The reject escape, extracted: a refined reject is below
+    ANY coarse verdict (flows: the escape; reject: True). -/
+theorem specLeR_reject_left (s : Instr) (why : String) (res : TCResult) :
+    specLeR (.reject s why) res := by
+  cases res with
+  | flows _ => exact Or.inl ⟨s, why, rfl⟩
+  | reject _ _ => exact True.intro
+
+/-- The body-level eta preservation: every world the body's check
+    falls to shares the input world's eta (the checker never
+    touches eta — all world updates are Gamma/sigma-only; the
+    machine-checked route is the eta-parametricity of checkSeq,
+    `checkSeq sigs r (etaSwap eta w) body = resEta eta ...`,
+    which at eta := w.eta forces each fall to satisfy
+    `{ v with eta := w.eta } = v`). -/
+def BodyEtaPreserved (sigs : SigTable) (r : Ty) (body : List Instr) : Prop :=
+  ∀ (w : World) (fb : Flows),
+    checkSeq sigs r w body = .flows fb →
+    ∀ v ∈ fb.falls, v.η = w.η
+
 /-- The compositional statement, upgraded with the two mixed-case
     dominations as named hypotheses: under hbody/hrest (the
     body-level same-paths) and hm1/hm2 (the fuel-sufficiency
@@ -1765,17 +1785,20 @@ theorem specLeR_falls_cov {fb' fb : Flows}
     reject/not-neutral) are definitional; the recursion case is
     the IH at the join worlds (loopJoin_worldLeR); the both-exit
     case is exit_map_specLeR over hrest; the mixed cases are
-    hm1/hm2. NOTE (unbound | bound join): with the notPresent
-    join type the FULL envLe holds at every round (empirically
-    verified), so the upgrade to the full specLe supersedes the
-    relaxed form; the body is a named sorry (the upgrade
-    direction restructures it). -/
+    hm1/hm2. The fuel-induction body is PROVEN given heta (the
+    falls' eta preservation — the body-level fact needed to cast
+    the falls' envCov to the join's eta) plus hm1/hm2. NOTE
+    (unbound | bound join): with the notPresent join the FULL
+    envLe holds at every round, so the upgrade to the full
+    specLe supersedes the relaxed form (the statement's shape
+    carries over). -/
 theorem checkLoopIter_specLeR {sigs : SigTable} {r : Ty}
     {writes : List «String»} {body rest : List Instr} {site : Instr}
     (hbody : ∀ w' w : World, worldLeR w' w →
       specLeR (checkSeq sigs r w' body) (checkSeq sigs r w body))
     (hrest : ∀ w' w : World, worldLeR w' w →
       specLeR (checkSeq sigs r w' rest) (checkSeq sigs r w rest))
+    (heta : BodyEtaPreserved sigs r body)
     (hm1 : IterBelowExit sigs r writes body rest site)
     (hm2 : ExitAboveIter sigs r writes body rest site) :
     ∀ (fuel : Nat) (w' w : World), worldLeR w' w →
@@ -1803,29 +1826,44 @@ theorem checkLoopIter_specLeR {sigs : SigTable} {r : Ty}
                   dsimp only
                   split
                   · next hst =>
-                      -- coarse stable (EXITS), refined rejected
+                      -- coarse stable (EXITS), refined rejected: the
+                      -- coarse's tail verdict is arbitrary — the
+                      -- reject escape covers it
                       split
                       · exact Or.inl ⟨s2, why2, rfl⟩
-                      · next hst2 =>
-                          -- coarse recurses, refined rejected
-                          sorry
+                      · exact specLeR_reject_left s2 why2 _
                   · next hst =>
                       -- coarse not stable (RECURSES), refined rejected
-                      sorry
+                      exact specLeR_reject_left s2 why2 _
               · next hneu =>
                   -- coarse NOT neutral: coarse = reject
                   exact True.intro
           · next fb' hrb =>
               -- refined body FLOWS fb'
-              -- hbody gives the relation; extract the falls coverage for the join step
               have hrel := hbody w' w hw
               rw [hrb, hb] at hrel
-              -- the join-worlds relation needs the falls' eta-preservation
-              -- (the body's fall worlds share the input world's eta — the
-              -- body-level fact) to cast hspec's envCov v'.eta to w'.eta.
-              -- Named here; with it, hwj := loopJoin_worldLeR hw rfl (fun v' hv' =>
-              --   match specLeR_falls_cov hrel v' hv' with
-              --   | ⟨u, hu, hwl⟩ => ⟨u, hu, (hetav v' hv') ▸ hwl⟩)
+              -- the falls' eta preservation casts each fall's envCov
+              -- to the join's eta (w'.eta)
+              obtain ⟨hηw, hΓr, hσ, hcovΓ, hcovσ⟩ := hw
+              have hfallcov : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls,
+                  envCov w'.η v'.Γ u.Γ := by
+                intro v' hv'
+                obtain ⟨u, hu, hle⟩ := specLeR_falls_cov hrel v' hv'
+                exact ⟨u, hu, (heta w' fb' hrb v' hv') ▸ hle.2.2.2.1⟩
+              -- the coarse join is taken at w.eta; transport it to w'.eta
+              -- (single occurrence, safe)
+              have hcoe : loopJoinEnv w'.η w.Γ fb.falls writes
+                  = loopJoinEnv w.η w.Γ fb.falls writes := by
+                rw [← hηw]
+              -- the join-worlds relation at both joins
+              have hwj : worldLeR
+                  { η := w'.η, Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes, σ := w'.σ }
+                  { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } :=
+                ⟨hηw,
+                 hcoe ▸ loopJoinEnv_envLeR hcovΓ hfallcov,
+                 hσ,
+                 hcoe ▸ loopJoinEnv_envCov hcovΓ hfallcov,
+                 hcovσ⟩
               -- split the REFINED's neutral (the first arg's outer ite)
               split
               · next hneu' =>
@@ -1842,17 +1880,45 @@ theorem checkLoopIter_specLeR {sigs : SigTable} {r : Ty}
                               -- coarse neutral: the envStable split
                               split
                               · next hst =>
-                                  -- coarse stable (EXITS): both exit — hrest at the join worlds
-                                  sorry -- exit_map_specLeR (hrest _ _ hwj)
+                                  -- coarse stable (EXITS): both exit — hrest at
+                                  -- the join worlds, via the exit map's monotonicity
+                                  cases hc : checkSeq sigs r
+                                      { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes,
+                                        σ := w.σ } rest with
+                                  | flows fr =>
+                                      have ht := hrest _ _ hwj
+                                      rw [hfr', hc] at ht
+                                      have hcov : ∀ v ∈ fr'.falls, ∃ u ∈ fr.falls,
+                                          worldLe v u := specLeR_falls_cov ht
+                                      exact Or.inr hcov
+                                  | reject s w2 => exact True.intro
                               · next hst =>
                                   -- coarse recurses, refined exits: MIXED 2 (hm2)
-                                  sorry -- hm2 fuel w'j wj fb' hwj
+                                  have h := hm2 fuel _ _ fb' hwj
+                                  simp only [hfr'] at h
+                                  exact h
                           · next hneu =>
                               -- coarse NOT neutral: coarse = reject
                               exact True.intro
                       · next res' hres' =>
-                          -- refined exits with reject: specLeR (reject) (coarse...)
-                          sorry
+                          -- refined exits with a reject (the match's general
+                          -- branch: hres' rules out flows): case the refined's
+                          -- tail, then split the coarse cascade
+                          cases hrj : checkSeq sigs r
+                              { η := w'.η, Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes,
+                                σ := w'.σ } rest with
+                          | flows fr'' =>
+                              exact (hres' fr'' hrj).elim
+                          | reject s why =>
+                              split
+                              · next hneu =>
+                                  split
+                                  · next hst =>
+                                      split
+                                      · exact Or.inl ⟨s, why, rfl⟩
+                                      · exact specLeR_reject_left s why _
+                                  · exact specLeR_reject_left s why _
+                              · exact True.intro
                   · next hst' =>
                       -- refined NOT stable (RECURSES): split the COARSE's neutral
                       split
@@ -1861,10 +1927,10 @@ theorem checkLoopIter_specLeR {sigs : SigTable} {r : Ty}
                           split
                           · next hst =>
                               -- coarse stable (EXITS), refined recurses: MIXED 1 (hm1)
-                              sorry -- hm1 fuel w'j wj fb hwj
+                              exact hm1 fuel _ _ fb hwj
                           · next hst =>
                               -- both RECURSE: the IH at the join worlds
-                              sorry -- ih _ _ hwj
+                              exact ih _ _ hwj
                       · next hneu =>
                           -- coarse NOT neutral: coarse = reject
                           exact True.intro
@@ -1877,12 +1943,8 @@ theorem checkLoopIter_specLeR {sigs : SigTable} {r : Ty}
                       split
                       · next hst =>
                           -- coarse stable (EXITS), refined rejected
-                          split
-                          · exact Or.inl ⟨site, "loop body is not stack-neutral", rfl⟩
-                          · next hst2 =>
-                              -- coarse recurses, refined rejected
-                              sorry
+                          exact specLeR_reject_left site "loop body is not stack-neutral" _
                       · next hst =>
                           -- coarse not stable (RECURSES), refined rejected
-                          sorry
+                          exact specLeR_reject_left site "loop body is not stack-neutral" _
                   · next hneu => exact True.intro
