@@ -11319,6 +11319,93 @@ theorem checkRepeatWhileAux_site {sigs : SigTable} {r : Ty} {w : World}
           · rw [if_neg htm] at h
             injection h with h1 h2; rw [← h1]; simp [ifuel, sfuel]
 
+/-- markThrow passes a reject through unchanged. -/
+theorem markThrow_reject_passthrough {sigs : SigTable} {ex : Expr}
+    {X : TCResult} {s : Instr} {why : String}
+    (h : markThrow sigs ex X = TCResult.reject s why) :
+    X = TCResult.reject s why := by
+  cases X with
+  | reject s1 w1 => exact h
+  | flows f => exact absurd h (by simp [markThrow])
+
+/-- The repeat-TestAux's reject-site bound. -/
+theorem checkRepeatTestAux_site {sigs : SigTable} {r : Ty} {w : World}
+    {c : Expr} {body rest : List Instr} {ts : Ty}
+    {be bi : TCResult} {te : Unit → TCResult} {ti : Unit → TCResult}
+    (hbe : ∀ s why, be = TCResult.reject s why → ifuel s ≤ sfuel body)
+    (hbi : ∀ s why, bi = TCResult.reject s why → ifuel s ≤ sfuel body)
+    (hti : ∀ s why, ti () = TCResult.reject s why → ifuel s ≤ sfuel rest)
+    (hte : ∀ s why, te () = TCResult.reject s why → ifuel s ≤ sfuel rest)
+    (s : Instr) (why : String)
+    (h : checkRepeatTestAux sigs r w c body rest ts be bi te ti
+      = TCResult.reject s why) :
+    ifuel s ≤ sfuel (Instr.kRepeatTest c body :: rest) := by
+  have hcore : ∀ (et : Option Ty) (s : Instr) (why : String),
+      checkRepeatWhileCore sigs r w c body rest et be bi te ti
+        = TCResult.reject s why →
+        ifuel s ≤ sfuel (Instr.kRepeatWhile c body :: rest) :=
+    fun et s why hC => checkRepeatWhileCore_site hbe hbi hti s why hC
+  rw [checkRepeatTestAux] at h
+  -- the boolBranchTC fold
+  obtain hinit | hwit := foldl_mergeTC_reject_elim ts vacOk s why h
+  · obtain ⟨s', w', hinit⟩ := hinit
+    exact absurd hinit (by simp [vacOk])
+  · obtain ⟨a, ha, hJa⟩ := hwit
+    cases a with
+    | isValue bv =>
+        cases bv with
+        | boolean b =>
+            cases b with
+            | true =>
+                dsimp only at hJa
+                cases hty : typeOfE sigs w.Γ c with
+                | none =>
+                    rw [hty] at hJa
+                    dsimp only at hJa
+                    exact Nat.le_trans (hcore none s why hJa)
+                      (by simp [sfuel, ifuel])
+                | some t =>
+                    rw [hty] at hJa
+                    dsimp only at hJa
+                    exact Nat.le_trans (hcore (some (normalizeTy w.η t)) s why hJa)
+                      (by simp [sfuel, ifuel])
+            | false =>
+                dsimp only at hJa
+                exact Nat.le_trans (hte s why hJa) (Nat.le_add_left _ _)
+        | undefined | null | number _ | str _ | obj _
+        | listV _ | descV _ | compl _ _ =>
+            dsimp only at hJa
+            injection hJa with h1 h2
+            rw [← h1]
+            simp [ifuel, sfuel]
+    | complN _ | complT | desc _ | notPresent =>
+        dsimp only at hJa
+        injection hJa with h1 h2
+        rw [← h1]
+        simp [ifuel, sfuel]
+    | anyValue cc =>
+        cases cc with
+        | bool =>
+            dsimp only at hJa
+            obtain hl | hr := mergeTC_reject_elim hJa
+            · cases hty : typeOfE sigs w.Γ c with
+              | none =>
+                  rw [hty] at hl
+                  dsimp only at hl
+                  exact Nat.le_trans (hcore none s why hl)
+                    (by simp [sfuel, ifuel])
+              | some t =>
+                  rw [hty] at hl
+                  dsimp only at hl
+                  exact Nat.le_trans (hcore (some (normalizeTy w.η t)) s why hl)
+                    (by simp [sfuel, ifuel])
+            · exact Nat.le_trans (hte s why hr) (Nat.le_add_left _ _)
+        | undef | null | num | str | list | obj _ | desc =>
+            dsimp only at hJa
+            injection hJa with h1 h2
+            rw [← h1]
+            simp [ifuel, sfuel]
+
 /-! ## The reject-site provenance (the message-distinctness
 layer's foundation).
 
@@ -11706,6 +11793,255 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
         rw [hres] at hcast
         simp only [markThrow] at hcast
         exact absurd hcast (by simp)
+  case case29 =>
+    rename_i hnone
+    intro s why h
+    rw [checkSeq, hnone] at h
+    · dsimp only at h
+      injection h with h1 h2
+      rw [← h1]
+      simp [ifuel, sfuel]
+    all_goals assumption
+  case case30 =>
+    rename_i hsome ih
+    intro s why h
+    rw [checkSeq, hsome] at h
+    · dsimp only at h
+      exact Nat.le_trans (ih s why (markThrow_reject_passthrough h))
+        (Nat.le_add_left _ _)
+    all_goals assumption
+  case case31 =>
+    rename_i sigs r w x rest f b dec hsome ih
+    intro s why h
+    rw [checkSeq, hsome] at h
+    dsimp only at h
+    cases hne : splitP1Und x b dec w with
+    | nil =>
+        rw [hne] at h
+        rw [forkTC] at h
+        injection h with h1 h2
+        rw [← h1]
+        simp [ifuel, sfuel]
+    | cons u us =>
+        rw [hne] at h
+        simp only [forkTC] at h
+        obtain hinit | hwit := foldl_mergeTC_reject_elim
+          (u :: us) noFlows s why h
+        · obtain ⟨s', w', hinit⟩ := hinit
+          exact absurd hinit (by simp [noFlows])
+        · obtain ⟨u', hu', hJu'⟩ := hwit
+          exact Nat.le_trans (ih u' s why hJu') (Nat.le_add_left _ _)
+  case case32 =>
+    rename_i sigs r w x rest f hdec hnone
+    intro s why h
+    rw [checkSeq, hdec, hnone] at h
+    dsimp only at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case33 =>
+    rename_i sigs r w x rest f b hdec S hsome ih
+    intro s why h
+    rw [checkSeq, hdec, hsome] at h
+    dsimp only at h
+    exact Nat.le_trans (ih s why h) (Nat.le_add_left _ _)
+  case case34 =>
+    rename_i sigs r w x rest dec hsome ih
+    intro s why h
+    rw [checkSeq, hsome] at h
+    dsimp only at h
+    cases hne : splitP1 x dec w with
+    | nil =>
+        rw [hne] at h
+        rw [forkTC] at h
+        injection h with h1 h2
+        rw [← h1]
+        simp [ifuel, sfuel]
+    | cons u us =>
+        rw [hne] at h
+        simp only [forkTC] at h
+        obtain hinit | hwit := foldl_mergeTC_reject_elim
+          (u :: us) noFlows s why h
+        · obtain ⟨s', w', hinit⟩ := hinit
+          exact absurd hinit (by simp [noFlows])
+        · obtain ⟨u', hu', hJu'⟩ := hwit
+          exact Nat.le_trans (ih u' s why hJu') (Nat.le_add_left _ _)
+  case case35 =>
+    rename_i sigs r w x rest hdec hnone
+    intro s why h
+    rw [checkSeq, hdec, hnone] at h
+    dsimp only at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case36 =>
+    rename_i sigs r w x rest hdec hsome ih
+    intro s why h
+    rw [checkSeq, hdec, hsome] at h
+    dsimp only at h
+    exact Nat.le_trans (ih s why h) (Nat.le_add_left _ _)
+  case case37 =>
+    rename_i sigs r w x rest dec hsome ih
+    intro s why h
+    rw [checkSeq, hsome] at h
+    dsimp only at h
+    cases hne : splitP1 x dec w with
+    | nil =>
+        rw [hne] at h
+        rw [forkTC] at h
+        injection h with h1 h2
+        rw [← h1]
+        simp [ifuel, sfuel]
+    | cons u us =>
+        rw [hne] at h
+        simp only [forkTC] at h
+        obtain hinit | hwit := foldl_mergeTC_reject_elim
+          (u :: us) noFlows s why h
+        · obtain ⟨s', w', hinit⟩ := hinit
+          exact absurd hinit (by simp [noFlows])
+        · obtain ⟨u', hu', hJu'⟩ := hwit
+          exact Nat.le_trans (ih u' s why hJu') (Nat.le_add_left _ _)
+  case case38 =>
+    rename_i sigs r w x rest hdec hnone
+    intro s why h
+    rw [checkSeq, hdec, hnone] at h
+    dsimp only at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case39 =>
+    rename_i r w x rest S hlook hdec ih
+    intro s why h
+    rw [checkSeq, hlook, hdec] at h
+    dsimp only at h
+    exact Nat.le_trans (ih s why h) (Nat.le_add_left _ _)
+  case case40 =>
+    rename_i sigs r w x p rest ps htest hpred hnormal hthrow ih
+    intro s why h
+    rw [checkSeq, htest] at h
+    · dsimp only at h
+      cases hne : split1 x ps w with
+      | nil =>
+          rw [hne] at h
+          rw [forkTC] at h
+          injection h with h1 h2
+          rw [← h1]
+          simp [ifuel, sfuel]
+      | cons u us =>
+          rw [hne] at h
+          simp only [forkTC] at h
+          obtain hinit | hwit := foldl_mergeTC_reject_elim
+            (u :: us) noFlows s why h
+          · obtain ⟨s', w', hinit⟩ := hinit
+            exact absurd hinit (by simp [noFlows])
+          · obtain ⟨u', hu', hJu'⟩ := hwit
+            exact Nat.le_trans (ih u' s why hJu') (Nat.le_add_left _ _)
+    all_goals assumption
+  case case41 =>
+    rename_i sigs r w x p rest htest hlook hpred hnormal hthrow
+    intro s why h
+    rw [checkSeq, htest, hlook] at h
+    · dsimp only at h
+      injection h with h1 h2
+      rw [← h1]
+      simp [ifuel, sfuel]
+    all_goals assumption
+  case case42 =>
+    rename_i sigs r w x p rest htest S hlook hpred hnormal hthrow ih
+    intro s why h
+    rw [checkSeq, htest, hlook] at h
+    · dsimp only at h
+      exact Nat.le_trans (ih s why h) (Nat.le_add_left _ _)
+    all_goals assumption
+  case case43 =>
+    rename_i sigs r w c body rest hpop
+    intro s why h
+    simp only [checkSeq, hpop] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case44 =>
+    rename_i sigs r w c body rest hpop hnil
+    intro s why h
+    simp only [checkSeq, hpop, hnil] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case45 =>
+    rename_i sigs r w c body rest hpop ts σ' hσ e1 e2 e3 e4 ihr0 ihrjoin
+    intro s why h
+    rw [checkSeq, hpop, hσ] at h
+    dsimp only at h
+    exact checkRepeatTestAux_site
+      (fun s' why' hR => e2 s' why' hR)
+      (fun s' why' hR => e4 s' why' hR)
+      (fun s' why' hR => ihrjoin s' why' hR)
+      (fun s' why' hR => ihr0 s' why' hR) s why h
+  case case46 =>
+    rename_i sigs r w c body rest ts σ' hpop
+    intro s why h
+    simp only [checkSeq, hpop] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case47 =>
+    rename_i sigs r w x body rest hpop
+    intro s why h
+    simp only [checkSeq, hpop] at h
+    injection h with h1 h2
+    rw [← h1]
+    simp [ifuel, sfuel]
+  case case48 =>
+    rename_i sigs r w x body rest hpop ts σ' hσ w₀ ih3 ih2 ih1
+    intro s why h
+    rw [checkSeq, hpop] at h
+    dsimp only at h
+    rw [hσ] at h
+    dsimp only at h
+    obtain hinit | hwit := foldl_mergeTC_reject_elim ts vacOk s why h
+    · obtain ⟨s', w', hinit⟩ := hinit
+      exact absurd hinit (by simp [vacOk])
+    · obtain ⟨a, ha, hJa⟩ := hwit
+      cases a with
+      | isValue vv =>
+          cases vv with
+          | listV vs =>
+              have hk : sfuel body + sfuel rest
+                  ≤ sfuel (Instr.kForStart x body :: rest) := by
+                have hkf : ifuel (Instr.kForStart x body)
+                    = sfuel body + 4 := rfl
+                rw [sfuel_cons, hkf]
+                omega
+              exact Nat.le_trans (ih3 vs s why hJa) hk
+          | undefined | null | boolean _ | number _ | str _ | obj _
+          | descV _ | compl _ _ =>
+              dsimp only at hJa
+              injection hJa with h1 h2
+              rw [← h1]
+              simp [ifuel, sfuel]
+      | anyValue cc =>
+          cases cc with
+          | list =>
+              dsimp only at hJa
+              obtain hl | hr := mergeTC_reject_elim hJa
+              · exact Nat.le_trans (ih2 s why hl) (Nat.le_add_left _ _)
+              · have hk : sfuel body + sfuel rest
+                    ≤ sfuel (Instr.kForStart x body :: rest) := by
+                  have hkf : ifuel (Instr.kForStart x body)
+                      = sfuel body + 4 := rfl
+                  rw [sfuel_cons, hkf]
+                  omega
+                exact Nat.le_trans (ih1 s why hr) hk
+          | undef | null | bool | num | str | obj _ | desc =>
+              dsimp only at hJa
+              injection hJa with h1 h2
+              rw [← h1]
+              simp [ifuel, sfuel]
+      | complN _ | complT | desc _ | notPresent =>
+          dsimp only at hJa
+          injection hJa with h1 h2
+          rw [← h1]
+          simp [ifuel, sfuel]
   all_goals sorry
 
 set_option maxHeartbeats 4000000 in
