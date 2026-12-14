@@ -724,3 +724,147 @@ theorem eraseDups_append_atoms (l m : List VTy) :
   rcases List.mem_append.mp hmem with h | h
   · exact Or.inl (mem_eraseDups a l |>.mpr h)
   · exact Or.inr h
+
+/- ## The reorder-convergence lemmas (the envStable conversion's
+    structural core). -/
+
+/-- eraseDups's output is duplicate-free. -/
+theorem eraseDups_nodup : ∀ (l : List VTy), (eraseDups l).Nodup := by
+  intro l
+  induction l with
+  | nil => exact List.nodup_nil
+  | cons a l' ih =>
+      show (let rest := eraseDups l'
+              if rest.contains a then rest else a :: rest).Nodup
+      simp only []
+      split
+      · exact ih
+      · next h =>
+          refine List.nodup_cons.mpr ⟨?_, ih⟩
+          intro hmem
+          exact absurd (List.contains_iff_mem.mpr hmem) h
+
+/-- Characterization: on a duplicate-free binding, joining a
+    redundant gen keeps the binding's own order for its non-gen
+    atoms and appends the gen's last-occurrence order. -/
+theorem eraseDups_append_filter : ∀ (l m : List VTy), l.Nodup →
+    eraseDups (l ++ m) = l.filter (fun a => !m.contains a) ++ eraseDups m := by
+  intro l
+  induction l with
+  | nil => intro m _; simp
+  | cons a l' ih =>
+      intro m hnd
+      obtain ⟨hne, hnd'⟩ := List.nodup_cons.mp hnd
+      have hcond : (eraseDups (l' ++ m)).contains a = m.contains a := by
+        by_cases hm : a ∈ m
+        · rw [List.contains_iff_mem.mpr
+              ((mem_eraseDups a (l' ++ m)).mpr
+                (List.mem_append.mpr (Or.inr hm))),
+            List.contains_iff_mem.mpr hm]
+        · have hmem : a ∉ eraseDups (l' ++ m) := by
+            intro hcontra
+            have ham : a ∈ l' ++ m := (mem_eraseDups a (l' ++ m)).mp hcontra
+            rcases List.mem_append.mp ham with h | h
+            · exact hne h
+            · exact hm h
+          cases hcc : (eraseDups (l' ++ m)).contains a with
+          | true => exact absurd (List.contains_iff_mem.mp hcc) hmem
+          | false =>
+              cases hmc : m.contains a with
+              | true => exact absurd (List.contains_iff_mem.mp hmc) hm
+              | false => rfl
+      rw [List.cons_append]
+      simp only [eraseDups]
+      rw [hcond, ih m hnd']
+      cases hmc : m.contains a with
+      | true =>
+          simp [List.contains_iff_mem.mp hmc]
+      | false =>
+          have hm : a ∉ m := by
+            intro h
+            exact Bool.noConfusion
+              (hmc.symm.trans (List.contains_iff_mem.mpr h))
+          simp [hm]
+
+/-- Filters preserve duplicate-freeness. -/
+theorem filter_nodup {p : VTy → Bool} : ∀ (l : List VTy), l.Nodup →
+    (l.filter p).Nodup := by
+  intro l
+  induction l with
+  | nil => intro _; exact List.nodup_nil
+  | cons a l' ih =>
+      intro hnd
+      obtain ⟨hne, hnd'⟩ := List.nodup_cons.mp hnd
+      simp only [List.filter]
+      cases hpa : p a with
+      | true =>
+          refine List.nodup_cons.mpr ⟨?_, ih hnd'⟩
+          intro hmem
+          exact hne (List.mem_filter.mp hmem).1
+      | false => exact ih hnd'
+
+/-- A filter that accepts everything is the identity. -/
+theorem filter_all {p : VTy → Bool} : ∀ (l : List VTy),
+    (∀ a ∈ l, p a = true) → l.filter p = l := by
+  intro l
+  induction l with
+  | nil => intro _; rfl
+  | cons a l' ih =>
+      intro hall
+      simp only [List.filter]
+      rw [hall a (List.mem_cons_self ..)]
+      show a :: l'.filter p = a :: l'
+      rw [ih (fun b hb => hall b (List.mem_cons_of_mem _ hb))]
+
+/-- A filter that rejects everything is empty. -/
+theorem filter_none {p : VTy → Bool} : ∀ (l : List VTy),
+    (∀ a ∈ l, p a = false) → l.filter p = [] := by
+  intro l
+  induction l with
+  | nil => intro _; rfl
+  | cons a l' ih =>
+      intro hall
+      simp only [List.filter]
+      rw [hall a (List.mem_cons_self ..)]
+      exact ih (fun b hb => hall b (List.mem_cons_of_mem _ hb))
+
+/-- REORDER-CONVERGENCE: re-joining the SAME gen is stable. -/
+theorem eraseDups_round_stable (l m : List VTy) (hnd : l.Nodup) :
+    eraseDups (eraseDups (l ++ m) ++ m) = eraseDups (l ++ m) := by
+  have hA : eraseDups (l ++ m)
+      = l.filter (fun a => !m.contains a) ++ eraseDups m :=
+    eraseDups_append_filter l m hnd
+  have hndM : (eraseDups m).Nodup := eraseDups_nodup m
+  have hndF : (l.filter (fun a => !m.contains a)).Nodup :=
+    filter_nodup _ hnd
+  have hfiltnil : (eraseDups m).filter (fun a => !m.contains a) = [] := by
+    refine filter_none _ (fun a ha => ?_)
+    cases hmc : m.contains a with
+    | true => rfl
+    | false =>
+        exact absurd ((mem_eraseDups a m).mp ha)
+          (fun hmem => Bool.noConfusion
+            (hmc.symm.trans (List.contains_iff_mem.mpr hmem)))
+  have hE : eraseDups (eraseDups m ++ m) = eraseDups m := by
+    rw [eraseDups_append_filter (eraseDups m) m hndM, hfiltnil,
+      List.nil_append]
+  rw [hA, List.append_assoc,
+    eraseDups_append_filter _ (eraseDups m ++ m) hndF, hE]
+  refine congrArg (· ++ eraseDups m) ?_
+  refine filter_all _ (fun a ha => ?_)
+  obtain ⟨hl, hpass⟩ := List.mem_filter.mp ha
+  cases hmc : m.contains a with
+  | true =>
+      rw [Bool.not_eq_true'] at hpass
+      exact Bool.noConfusion (hpass.symm.trans hmc)
+  | false =>
+      cases hcc : (eraseDups m ++ m).contains a with
+      | true =>
+          have hmem : a ∈ eraseDups m ++ m :=
+            List.contains_iff_mem.mp hcc
+          rcases List.mem_append.mp hmem with hE1 | hE2
+          · exact Bool.noConfusion (hmc.symm.trans
+              (List.contains_iff_mem.mpr ((mem_eraseDups a m).mp hE1)))
+          · exact Bool.noConfusion (hmc.symm.trans
+              (List.contains_iff_mem.mpr hE2))
+      | false => rfl
