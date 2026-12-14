@@ -1347,7 +1347,10 @@ def checkSeq : SigTable → Ty → World → List Instr → TCResult
       | some (_ :: _) => .reject (.kRepeatTest c body) "loop entry stack is not empty"
   | sigs, r, w, .kForStart x body :: rest =>
       -- per VERDICT ATOM of the popped list slot:
-      --  * a concrete list: the structural simulation (checkForList)
+      --  * a concrete list (empty or not): the structural simulation
+      --    (checkForList) — the empty list needs no special case: the
+      --    simulation recurses to checkSeq w₀ rest, the zero-iteration
+      --    world, with the loop variable never bound
       --  * the any-list class: the while-loop discipline (checkForCore)
       --  * anything else: reject
       match popA (.anyValue .list) w.σ with
@@ -1358,13 +1361,12 @@ def checkSeq : SigTable → Ty → World → List Instr → TCResult
               let w₀ := { w with σ := [] }
               t.foldl (fun accA a => mergeTC accA
                 (match a with
-                 | .isValue (.listV []) => checkSeq sigs r w₀ rest
-                 | .isValue (.listV (v :: vs')) =>
+                 | .isValue (.listV vs) =>
                      -- the concrete atom: the STRUCTURAL SIMULATION. The
                      -- world is an argument of checkSeq, so the popped
                      -- slot's exact list is available here; the measure
                      -- pair (sfuel, secondary) admits the cross-call
-                     checkForList sigs r w₀ x body rest (v :: vs')
+                     checkForList sigs r w₀ x body rest vs
                  | .anyValue .list =>
                      mergeTC (checkSeq sigs r w₀ rest)
                        (checkForCore r w₀ x body rest (.kForStart x body)
