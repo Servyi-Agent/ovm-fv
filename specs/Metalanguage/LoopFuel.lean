@@ -1030,3 +1030,106 @@ theorem tyCov_eraseDups {η : HeapCallableTy} {L' L : Ty}
   have hmem : a' ∈ L' := (mem_eraseDups a' L').mp ha'
   obtain ⟨a, ha, hc⟩ := h a' hmem
   exact ⟨a, (mem_eraseDups a L).mpr ha, hc⟩
+
+/-- A pair in the list makes the lookup answer something. -/
+theorem tyLookup_mem_some : ∀ (L : TyEnv) (x : «String») (t : Ty),
+    (x, t) ∈ L → tyLookup L x ≠ none := by
+  intro L
+  induction L with
+  | nil => intro x t h; exact absurd h (by simp)
+  | cons pr L ih =>
+      obtain ⟨n, t₀⟩ := pr
+      intro x t h
+      show (if n == x then some t₀ else tyLookup L x) ≠ none
+      cases hnx : n == x with
+      | true =>
+          show some t₀ ≠ none
+          intro hc
+          exact absurd hc (by simp)
+      | false =>
+          refine ih x t ?_
+          rcases List.mem_cons.mp h with h' | h'
+          · exact absurd h' (by
+              intro heq
+              injection heq with hfst _
+              rw [hfst] at hnx
+              simp at hnx)
+          · exact h'
+
+/-- The falls' x-binding collections are covered fall by fall. -/
+theorem falls_bindings_cov {η : HeapCallableTy} {falls' falls : Worlds}
+    (x : «String»)
+    (hcov : ∀ v' ∈ falls', ∃ u ∈ falls, envCov η v'.Γ u.Γ) :
+    ∀ t' ∈ (List.flatMap (fun u =>
+        match tyLookup u.Γ x with
+        | some t => [t]
+        | none => []) falls'),
+      ∃ t ∈ (List.flatMap (fun u =>
+        match tyLookup u.Γ x with
+        | some t => [t]
+        | none => []) falls),
+        tyCov η t' t := by
+  intro t' ht'
+  rcases List.mem_flatMap.mp ht' with ⟨v', hv', hfv'⟩
+  cases hlook' : tyLookup v'.Γ x with
+  | none =>
+      rw [hlook'] at hfv'
+      exact absurd hfv' (by simp)
+  | some b' =>
+      rw [hlook'] at hfv'
+      have hfv2 : t' ∈ [b'] := hfv'
+      have hbt : b' = t' := by
+        cases List.mem_cons.mp hfv2 with
+        | inl h => exact h.symm
+        | inr h => exact absurd h (by simp)
+      obtain ⟨u, hu, huc⟩ := hcov v' hv'
+      obtain ⟨b, hb, hbc⟩ := huc x b' hlook'
+      refine ⟨b, List.mem_flatMap.mpr ⟨u, hu, ?_⟩, hbt ▸ hbc⟩
+      rw [hb]
+      exact List.mem_cons_self ..
+
+/-- Coverage of the collected bindings flattens. -/
+theorem flatten_cov {η : HeapCallableTy} {L' L : List Ty}
+    (h : ∀ t' ∈ L', ∃ t ∈ L, tyCov η t' t) :
+    tyCov η L'.flatten L.flatten := by
+  intro a' ha'
+  rcases List.mem_flatten.mp ha' with ⟨t', ht', hat'⟩
+  obtain ⟨t, ht, htc⟩ := h t' ht'
+  obtain ⟨a, ha, hac⟩ := htc a' hat'
+  exact ⟨a, List.mem_flatten.mpr ⟨t, ht, ha⟩, hac⟩
+
+/- ## THE JOIN COVARIANCE (next step, precisely scoped).
+
+    All ingredients are now proven; the assembly remains:
+
+    THEOREM (loopJoinEnv_envCov): under envCov of the starting
+    environments and of the falls (each refined fall's Γ covered
+    by a coarse fall's Γ), the refined join's bindings are
+    covered by the coarse join's — the envCov half of the worldLe
+    between loop iterations (case58/60 of the specialize
+    induction):
+
+      envCov η (loopJoinEnv η Γ' falls' xs) (loopJoinEnv η Γ falls xs)
+
+    The proof shape, with every piece now in the file:
+    - (none, ·) refined fallback: the Γ' binding covered by the
+      coarse pair (the growth: a pair binding ⊒ cur) or the Γ
+      fallback directly — the (none, ·) case is fully understood;
+    - (some t₁', ·) refined pair: the joinBinding output forces
+      the ts' collection nonempty (the refined falls bind x);
+      each refined fall's cover binds x too (envCov's
+      some-preservation), so ts is nonempty and the coarse join
+      answers with a pair — tyLookup_mem_some rules out the
+      coarse-none mix;
+    - pair vs pair: the binding is eraseDups (cur ++ gen), so
+        tyCov_eraseDups (tyCov_append curCov (genTy_cov ...
+          (flatten_cov (falls_bindings_cov x hcov))))
+      where curCov comes from the starting envCov and the gen
+      side is the composed kit: falls_bindings_cov (per-fall
+      binding coverage) -> flatten_cov -> genTy_cov ->
+      genAtom_cov.
+
+    What remains beyond this assembly: the envLe components
+    (isSome equality per written variable — the per-var
+    ts-preservation, a body-level property — and the nonempty
+    component), which are part of the sourcing obligation. -/
