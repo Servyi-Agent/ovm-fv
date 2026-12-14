@@ -11050,6 +11050,49 @@ theorem loopJoin_worldLeR {η : HeapCallableTy} {w' w : World}
     exact loopJoinEnv_envCov (Γ' := w'.Γ) (Γ := w.Γ) (hη ▸ hcovΓ) hcov
 
 
+/-! ## The fuel sufficiency (the user's finiteness argument).
+
+`checkLoopIter`'s fuel at the kForStart call site is the USER'S
+BOUND `((x :: instrsWrites body).length * 16 + 8)`. The design
+directive: the fuel encodes the finiteness argument — the join
+rounds converge within the bound at ANY world. This is the gate
+for the whole kForStart specialization family:
+
+- the motive2 (the loop's domination at the UNIVERSAL fuel) is
+  only true in the RELAXED form (a fuel-exhausted reject is a
+  correct more-precise verdict — the refined's smaller bindings
+  legitimately take more rounds);
+- at the kForStart the fuel is the FIXED bound, where the
+  sufficiency excludes the reject — this is what lifts the
+  relaxed loop domination back to the STRICT merge domination
+  (mergeTC's reject is ABSORBING, so an exhausted iter would
+  reject the whole kForStart-merge).
+
+The sufficiency's proof shape (the user's rounds-growth argument):
+every unstable round STRICTLY grows the join (some written
+variable's binding gains an atom), and the growth is bounded by
+the writes' atom potential, giving the rounds-count bound. The
+two lemmas below are the named skeleton. -/
+
+/-- The join-round growth measure: the total atom count of the
+    written variables' bindings. -/
+def joinRoundsMeasure (Γ : TyEnv) (xs : List «String») : Nat :=
+  xs.foldl (fun acc x => acc + ((tyLookup Γ x).getD []).length) 0
+
+/-- NAMED: the fuel sufficiency at the user's bound — the join
+    rounds converge within `((x :: instrsWrites body).length * 16 + 8)`
+    at ANY world (the rounds-growth argument: each unstable round
+    strictly grows the measure, and the measure's growth is bounded
+    by the writes' atom potential). -/
+def FuelSufficient (sigs : SigTable) (r : Ty) (x : «String»)
+    (body rest : List Instr) : Prop :=
+  ∀ (w : World),
+    checkLoopIter sigs r w (x :: instrsWrites body) body rest
+        (Instr.kForStart x body)
+        ((x :: instrsWrites body).length * 16 + 8)
+      ≠ TCResult.reject (Instr.kForStart x body)
+        "loop invariant did not stabilize"
+
 set_option maxHeartbeats 4000000 in
 theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List Instr)
     (hsc : sigParamsClosed sigs) :
