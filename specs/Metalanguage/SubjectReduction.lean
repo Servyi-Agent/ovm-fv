@@ -12160,7 +12160,15 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
           · obtain ⟨u', hu', hJu'⟩ := hwit
             exact Nat.le_trans (ih1 u' s why hJu') (Nat.le_add_left _ _)
     all_goals assumption
-  case case57 => sorry
+  case case57 =>
+    rename_i sigs r w writes body rest site fuel s1 w1 hbody ih
+    intro s why h
+    rw [checkLoopIter] at h
+    dsimp only at h
+    rw [hbody] at h
+    dsimp only at h
+    injection h with h1 h2
+    exact h1 ▸ Nat.le_trans (ih s1 w1 hbody) (Nat.le_add_right _ _)
   case case58 =>
     rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
       fr hrest ih2 ih1
@@ -12172,7 +12180,21 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
         = TCResult.flows fr := hrest
     simp only [checkLoopIter, hbody, hstacks, hst, hr] at h
     exact absurd h (by simp)
-  case case59 => sorry
+  case case59 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
+      hnotail ih2 ih1
+    intro s why h
+    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
+      hstable
+    simp only [checkLoopIter, hbody, hstacks, hst] at h
+    cases hr : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
+    | flows fr => exact absurd hr (hnotail fr)
+    | reject s2 why2 =>
+        rw [hr] at h
+        dsimp only at h
+        injection h with h1 h2
+        exact h1 ▸ Nat.le_trans (ih1 s2 why2 hr) (Nat.le_add_left _ _)
   case case60 =>
     rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot
       ih2 ih1
@@ -12180,12 +12202,38 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     have hnot' : ¬(envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
         = true) := hnot
     simp only [checkLoopIter, hbody, hstacks, if_neg hnot'] at h
-    sorry
+    exact ih1 s why h
   case case61 =>
     rename_i sigs r w writes body rest site fuel fb hbody hneu ih
     intro s why h
     simp only [checkLoopIter, hbody, if_neg hneu] at h
     sorry
+  case case62 =>
+    rename_i sigs r w x body rest ih
+    intro s why h
+    simp only [checkForList] at h
+    exact Nat.le_trans (ih s why h) (Nat.le_add_left _ _)
+  case case63 =>
+    rename_i sigs r w x body rest v0 vs' s1 w1 hblock ih
+    intro s why h
+    simp only [checkForList] at h
+    rw [hblock] at h
+    dsimp only at h
+    injection h with h1 h2
+    -- the motive3's bound admits the block's cost: the ifuel (kEval (const v0))
+    -- is efuel (const v0) + 1 and the goal has sfuel body + sfuel rest on the
+    -- RIGHT; the case needs the MOTIVE3 restated to include the block's cost.
+    sorry
+  case case64 =>
+    rename_i sigs r w x body rest v0 vs' fb hblock ih2 ih1
+    intro s why h
+    simp only [checkForList] at h
+    rw [hblock] at h
+    obtain hinit | hwit := foldl_mergeTC_reject_elim fb.falls noFlows s why h
+    · obtain ⟨s', w', hinit⟩ := hinit
+      exact absurd hinit (by intro hc; exact TCResult.noConfusion hc)
+    · obtain ⟨u', hu', hJu'⟩ := hwit
+      exact ih1 u' s why hJu'
   all_goals sorry
 
 set_option maxHeartbeats 4000000 in
