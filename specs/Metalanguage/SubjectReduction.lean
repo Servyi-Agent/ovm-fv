@@ -11093,6 +11093,50 @@ def FuelSufficient (sigs : SigTable) (r : Ty) (x : «String»)
       ≠ TCResult.reject (Instr.kForStart x body)
         "loop invariant did not stabilize"
 
+/-! ## The reject-site provenance (the message-distinctness
+layer's foundation).
+
+Every reject the checker produces carries a site drawn from the
+instruction sequence being checked (the head instruction of an
+arm, an instruction of a sub-sequence, or a propagated site from
+a sub-check) — and the site's ifuel is bounded by the sequence's
+sfuel. This is the foundation for the bridge's message-
+distinctness hypotheses (hmsgB/hmsgT of
+checkLoopIter_reject_descend): the body's own reject with the
+OUTER kForStart's site is impossible — the site's ifuel
+(sfuel body + 4) strictly exceeds every site the body's check
+can produce (bounded by sfuel body).
+
+The proof is the 64-case mutual induction (the same shape as
+checkSeq_falls_eta/checkSeq_resCongr): each arm's reject-sites
+are either the head instruction (ifuel head <= sfuel (head ::
+rest) by sfuel_cons) or propagated from a sub-check
+(t ++ rest / e ++ rest / the repeat bodies / the for-each
+blocks), whose sfuel is bounded by the arm's ifuel via the
+sfuel-arithmetic (e.g. sfuel (t ++ rest) = sfuel t + sfuel rest
+<= sfuel (kIte t e) + sfuel rest = sfuel (kIte t e :: rest)). -/
+
+set_option maxHeartbeats 4000000 in
+/-- The reject-site provenance: the site's ifuel is bounded by
+    the checked sequence's sfuel. -/
+theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
+    (w : World) (seq : List Instr) :
+    ∀ (s : Instr) (why : String),
+      checkSeq sigs r w seq = TCResult.reject s why →
+      ifuel s ≤ sfuel seq := by
+  induction sigs, r, w, seq using checkSeq.induct
+  case motive2 =>
+    rename_i sigs r w writes body rest site fuel
+    exact (∀ (s : Instr) (why : String),
+      checkLoopIter sigs r w writes body rest site fuel
+        = TCResult.reject s why → ifuel s ≤ sfuel body + sfuel rest : Prop)
+  case motive3 =>
+    rename_i sigs r w x body rest elems
+    exact (∀ (s : Instr) (why : String),
+      checkForList sigs r w x body rest elems
+        = TCResult.reject s why → ifuel s ≤ sfuel body + sfuel rest : Prop)
+  all_goals sorry
+
 set_option maxHeartbeats 4000000 in
 theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List Instr)
     (hsc : sigParamsClosed sigs) :
