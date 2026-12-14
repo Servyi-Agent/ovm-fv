@@ -415,20 +415,8 @@ def joinRound (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
   | .flows fb => loopJoinEnv η Γ fb.falls writes
   | .reject _ _ => Γ
 
-theorem tyLookup_append (Γ₁ Γ₂ : TyEnv) (x : «String») :
-    tyLookup (Γ₁ ++ Γ₂) x =
-      (tyLookup Γ₁ x).orElse (fun _ => tyLookup Γ₂ x) := by
-  induction Γ₁ with
-  | nil => rfl
-  | cons hd Γ ih =>
-      obtain ⟨n, t⟩ := hd
-      cases h : n == x with
-      | true =>
-          simp only [tyLookup, h, List.cons_append]
-          rfl
-      | false =>
-          simp only [tyLookup, h, List.cons_append]
-          exact ih
+-- tyLookup_append now lives in SubjectReduction (the SR-side
+-- congruence layer needs it; LoopFuel sees it through the import)
 
 /-- A successful lookup witnesses a pair in the list. -/
 theorem tyLookup_some_mem : ∀ (Γ : TyEnv) (x : «String») (t : Ty),
@@ -495,6 +483,8 @@ theorem loopJoinEnv_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
     exact congrArg (fun f => List.filterMap f xs)
       (funext (joinBinding_congr falls hΓ))
   rw [hfm, hΓ x]
+
+
 
 
 /-- Every joined pair's binding is eraseDups (cur ++ gen). -/
