@@ -13906,7 +13906,15 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     rw [checkSeq, hdec, hlook] at hv
     exact ih v hv
-  case case40 => sorry
+  case case40 =>
+    rename_i sigs r w x p rest ps htest hpred hnormal hthrow ih
+    intro v hv
+    rw [checkSeq, htest] at hv
+    · exact forkTC_falls_eta (X := w.η) (Instr.kTestVar x p)
+        (split1 x ps w) (fun u => checkSeq sigs r u rest)
+        (split1_worlds_eta x ps w)
+        (fun u hu v hv => (ih u v hv).trans (split1_worlds_eta x ps w u hu)) v hv
+    all_goals assumption
   case case41 => sorry
   case case42 => sorry
   case case43 =>
