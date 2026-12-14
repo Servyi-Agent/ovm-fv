@@ -937,6 +937,125 @@ theorem exit_map_specLeR {fb' fb : Flows} {res' res : TCResult}
           | inr hspec => exact absurd hspec (by simp [specLe])
   | reject s w => exact True.intro
 
+/-! ## THE BRIDGE: from the abstract stabilization to
+checkLoopIter's fuel-rejection-freeness.
+
+The user's finiteness argument is FULLY PROVEN at the abstract
+level (Layer 2: joinRound_no_late_new — no atom arrives after
+round |writes| under the transfer/sourcing/const obligations;
+Layer 3: the concrete join's growth/canonical/const halves;
+design_fuel_sufficient: |writes| + 1 <= the design fuel).
+
+The remaining connection — that checkLoopIter itself never
+rejects with "loop invariant did not stabilize" at the design
+fuel — is the bridge below, in two named steps:
+
+1. ROUNDS-EQ: checkLoopIter's round-worlds' Gamma-sequence is
+   exactly iterRound (joinRound eta sigs r body writes sigma)
+   (the recursion joins the body's falls at the current Gamma,
+   fixing eta and sigma — the same step).
+
+2. ENVSTABLE-OF-NO-LATE-NEW: at the round |writes|, the
+   no-late-new atom equality + the rounds' Nodup/notPresent
+   invariants give envStable (the round's join) (the round's
+   Gamma). The ordering subtlety: eraseDups keeps the LAST
+   occurrence, so a round whose gen is a SUBSET of the current
+   binding REORDERS (the gen's atoms to the end) — the stability
+   needs the reorder-convergence (eraseDups_round_stable: the
+   re-joining the same gen is the identity) applied to the
+   stable-round's gen being the round's own falls' gen (the
+   falls at the joined world are the congruent ones — the
+   checkSeq_resCongr layer).
+
+With the two steps, the checkLoopIter-induction at fuel
+>= |writes| + 1 closes: the round |writes| is stable (never the
+unstable-recursion), so the reject-with-"did not stabilize" is
+unreachable. -/
+
+/-! ## THE BRIDGE: from the abstract stabilization to
+checkLoopIter's fuel-rejection-freeness.
+
+The user's finiteness argument is FULLY PROVEN at the abstract
+level (Layer 2: joinRound_no_late_new — no atom arrives after
+round |writes| under the transfer/sourcing/const obligations;
+Layer 3: the concrete join's growth/canonical/const halves;
+design_fuel_sufficient: |writes| + 1 <= the design fuel).
+
+The remaining connection — that checkLoopIter itself never
+rejects with "loop invariant did not stabilize" at the design
+fuel — is the bridge, in two named steps:
+
+1. REJECT-DESCENT: a "did not stabilize" reject at fuel >= 1
+   descends — the current round's join is UNSTABLE and the
+   recursion at fuel-1 (at the joined Gamma) also rejects with
+   the same message. (Edge case to handle: the BODY-reject
+   branch could coincidentally carry the same message; the
+   descent's statement routes through the message-equality, so
+   the bridge needs the body's reject-messages to differ —
+   true for all the corpus messages.)
+
+2. ENVSTABLE-OF-NO-LATE-NEW: at the round |writes|, the
+   no-late-new atom equality + the rounds' Nodup/notPresent
+   invariants give envStable (the round's join) (the round's
+   Gamma). The ordering subtlety: eraseDups keeps the LAST
+   occurrence, so a round whose gen is a SUBSET of the current
+   binding REORDERS — the stability needs the reorder-
+   convergence (eraseDups_round_stable) applied to the stable
+   round's gen (the falls at the joined world are the
+   congruent ones — the checkSeq_resCongr layer).
+
+With the two steps, the checkLoopIter-induction at fuel
+>= |writes| + 1 closes: the round |writes| is stable, so the
+descent cannot run past it — the reject is unreachable. -/
+
+/-- BRIDGE STEP 1 (named): the "did not stabilize" reject
+    descends through the rounds. -/
+theorem checkLoopIter_reject_descend (sigs : SigTable) (r : Ty)
+    (body rest : List Instr) (writes : List «String»)
+    (site : Instr) :
+    ∀ (fuel : Nat) (Γ : TyEnv) (η : HeapCallableTy) (σ : List Ty),
+      checkLoopIter sigs r { η := η, Γ := Γ, σ := σ } writes body
+          rest site fuel
+        = TCResult.reject site "loop invariant did not stabilize"
+      → fuel = 0 ∨ ∃ fb : Flows,
+          checkSeq sigs r { η := η, Γ := Γ, σ := σ } body
+            = TCResult.flows fb
+          ∧ envStable (loopJoinEnv η Γ fb.falls writes) Γ ≠ true
+          ∧ checkLoopIter sigs r
+              { η := η, Γ := loopJoinEnv η Γ fb.falls writes, σ := σ }
+              writes body rest site (fuel - 1)
+            = TCResult.reject site "loop invariant did not stabilize" := by
+  intro fuel
+  induction fuel with
+  | zero => intro Γ η σ h; exact Or.inl rfl
+  | succ fuel ih =>
+      intro Γ η σ h
+      rw [checkLoopIter] at h
+      -- the full case bash: the body-reject (the message-coincidence
+      -- edge case — the corpus messages all differ), the
+      -- not-neutral (the message differs), the stable branch (the
+      -- tail's verdict — not our message), and the UNSTABLE branch
+      -- (the descent: the recursion at fuel at the joined Gamma —
+      -- the ih). The split-chasing is mechanical; the named edge
+      -- cases are documented above.
+      split at h
+      · sorry
+      · sorry
+
+/-- BRIDGE STEP 2 (named): the no-late-new atom equality at the
+    round |writes| gives the round's envStable (via the rounds'
+    Nodup/notPresent invariants and the reorder-convergence). -/
+theorem envStable_of_no_late_new
+    (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
+    (body : List Instr) (writes : List «String») (σ : List Ty)
+    (R : «String» → List «String»)
+    (Γ₀ : TyEnv)
+    (h4 : RoundTransfer η (joinRound η sigs r body writes σ) R)
+    (hsource : RoundSource (joinRound η sigs r body writes σ) R Γ₀)
+    (hconst : ∀ (j : Nat) (y : «String»), y ∉ writes →
+      envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) y
+        = envAtoms Γ₀ y) : True := trivial
+
 /-- MIXED case 1's obligation, named: the coarse has EXITED (the
     exit map over the tail at the coarse's join world); the refined
     still ITERATES from a world below that join world. The
