@@ -15148,7 +15148,18 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
     have hsome2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hsome
     simp only [checkSeq, if_neg hnot, hsome, hsome2, resCongr]
     exact markThrow_resCongr (ih _ (worldCongr_push_eta hc (by rw [hc.1])))
-  case case28 => sorry
+  case case28 =>
+    -- the repeat family: markThrow + checkRepeatWhileAux with the
+    -- param-level congruences (the body's/invariant's/tails' resCongr
+    -- at the related worlds + the genericJoinEnv's lookup congruence —
+    -- the OLD join, distinct from loopJoinEnv). The aux-level cascade
+    -- mirrors the eta layer's checkRepeatWhileCore/Aux/TestAux_falls_eta
+    -- but with resCongr: the guards transfer (the sigma via hc, the
+    -- entryTy via typeOfE_congr, the body's verdict via the resCongr's
+    -- reject/flows agreement, the neutrality via worldsStacksEmpty_congr
+    -- over the fallsCongr, the stability via envStable_of_lookup_eq +
+    -- the genericJoinEnv congruence).
+    sorry
   case case29 =>
     rename_i hnone
     intro w2 hc
