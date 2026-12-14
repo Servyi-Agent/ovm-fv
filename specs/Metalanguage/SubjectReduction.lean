@@ -13921,7 +13921,12 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     rw [checkSeq, htest, hlook] at hv
     · exact absurd hv (by simp [fallsOf])
     all_goals assumption
-  case case42 => sorry
+  case case42 =>
+    rename_i sigs r w x p rest htest S hlook hpred hnormal hthrow ih
+    intro v hv
+    rw [checkSeq, htest, hlook] at hv
+    · exact ih v hv
+    all_goals assumption
   case case43 =>
     rename_i sigs r w c body rest hpop
     intro v hv
