@@ -137,7 +137,8 @@ import Metalanguage.SubjectReduction
 #print axioms loopJoinEnv_envLe
 #print axioms mem_option_eq
 #print axioms mem_option_of_eq
-#print axioms genTy_nonempty_ts_le
+#print axioms genTy_nonempty_ts
+#print axioms exit_map_specLeR_le
 #print axioms isSome_orElse
 #print axioms join_pair_cover
 #print axioms join_pair_preserved
@@ -145,6 +146,7 @@ import Metalanguage.SubjectReduction
 #print axioms mem_option_eq
 #print axioms mem_option_of_eq
 #print axioms genTy_nonempty_ts
+#print axioms exit_map_specLeR
 #print axioms loopJoinEnv_const
 #print axioms joinRound_iter_const
 #print axioms joinRound_no_late_new'
