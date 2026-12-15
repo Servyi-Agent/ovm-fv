@@ -516,6 +516,140 @@ theorem joinRound_canon (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
       exact loopJoinEnv_canon η Γ fb.falls writes x a ha
   · exact Or.inl ha
 
+/- ## THE ROUND-FUNCTION ONE-STEP COVARIANCE.
+
+    The loop's covariance is a comparison of k-fold iterations of
+    ONE round function — NOT of two recursive cascades (the phase
+    problem; see StrictMotiveCounterexample). The one-step lemma
+    below plus a trivial induction gives the covariance for every
+    k. The strict body-covariance hypothesis (which HOLDS at the
+    checkSeq level) eliminates the mixed verdict cases: when the
+    coarse's body flows, the refined's cannot reject (specLe
+    (reject) (flows) is False). -/
+
+/-- envLe is transitive. -/
+theorem envLe_trans {Γ1 Γ2 Γ3 : TyEnv}
+    (h1 : envLe Γ1 Γ2) (h2 : envLe Γ2 Γ3) : envLe Γ1 Γ3 := by
+  refine ⟨fun x => (h1.1 x).trans (h2.1 x), ?_, ?_⟩
+  · intro x t' ht'
+    obtain ⟨t2, ht2, hle2⟩ := h1.2.1 x t' ht'
+    obtain ⟨t3, ht3, hle3⟩ := h2.2.1 x t2 ht2
+    exact ⟨t3, ht3, tmoves_trans hle2 hle3⟩
+  · intro x t ht hne
+    obtain ⟨t2, ht2, hne2, hle2⟩ := h2.2.2 x t ht hne
+    obtain ⟨t1, ht1, hne1, hle1⟩ := h1.2.2 x t2 ht2 hne2
+    exact ⟨t1, ht1, hne1, tmoves_trans hle1 hle2⟩
+
+/-- THE ONE-STEP ROUND COVARIANCE: under the body's strict
+    covariance (the checkSeq-level fact, available in SR) and the
+    coarse side's flowing, one round preserves envLe. -/
+theorem joinRound_cov (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
+    (body : List Instr) (writes : List «String») (σ : List Ty)
+    (hbody : ∀ Γ' Γ : TyEnv, envLe Γ' Γ → envCov η Γ' Γ →
+      specLe (checkSeq sigs r { η := η, Γ := Γ', σ := σ } body)
+              (checkSeq sigs r { η := η, Γ := Γ, σ := σ } body))
+    {Γ' Γ : TyEnv} (hle : envLe Γ' Γ) (hcov : envCov η Γ' Γ)
+    (fb : Flows)
+    (hflow : checkSeq sigs r { η := η, Γ := Γ, σ := σ } body
+      = TCResult.flows fb) :
+    envLe (joinRound η sigs r body writes σ Γ')
+          (joinRound η sigs r body writes σ Γ) := by
+  unfold joinRound
+  rw [hflow]
+  cases hr' : checkSeq sigs r { η := η, Γ := Γ', σ := σ } body with
+  | reject s why =>
+      have hbad := hbody Γ' Γ hle hcov
+      rw [hr', hflow] at hbad
+      exact (hbad : False).elim
+  | flows fb' =>
+      have heta' := checkSeq_falls_eta sigs r { η := η, Γ := Γ', σ := σ } body
+      rw [hr'] at heta'
+      have heta := checkSeq_falls_eta sigs r { η := η, Γ := Γ, σ := σ } body
+      rw [hflow] at heta
+      have hfallcov : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls,
+          envCov η v'.Γ u.Γ := by
+        intro v' hv'
+        have hspec := hbody Γ' Γ hle hcov
+        rw [hr', hflow] at hspec
+        obtain ⟨u, hu, hle2⟩ := hspec v' hv'
+        refine ⟨u, hu, ?_⟩
+        have hηv' : v'.η = η := heta' v' hv'
+        rw [← hηv']
+        exact hle2.2.2.2.1
+      show envLe (loopJoinEnv η Γ' fb'.falls writes)
+          (loopJoinEnv η Γ fb.falls writes)
+      exact loopJoinEnv_envLe_full (xs := writes) hle hcov hfallcov
+
+/-- The one-step round covariance, envCov half (the same proof
+    shape; the join's envCov). -/
+theorem joinRound_covC (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
+    (body : List Instr) (writes : List «String») (σ : List Ty)
+    (hbody : ∀ Γ' Γ : TyEnv, envLe Γ' Γ → envCov η Γ' Γ →
+      specLe (checkSeq sigs r { η := η, Γ := Γ', σ := σ } body)
+              (checkSeq sigs r { η := η, Γ := Γ, σ := σ } body))
+    {Γ' Γ : TyEnv} (hle : envLe Γ' Γ) (hcov : envCov η Γ' Γ)
+    (fb : Flows)
+    (hflow : checkSeq sigs r { η := η, Γ := Γ, σ := σ } body
+      = TCResult.flows fb) :
+    envCov η (joinRound η sigs r body writes σ Γ')
+            (joinRound η sigs r body writes σ Γ) := by
+  unfold joinRound
+  rw [hflow]
+  cases hr' : checkSeq sigs r { η := η, Γ := Γ', σ := σ } body with
+  | reject s why =>
+      have hbad := hbody Γ' Γ hle hcov
+      rw [hr', hflow] at hbad
+      exact (hbad : False).elim
+  | flows fb' =>
+      have heta' := checkSeq_falls_eta sigs r { η := η, Γ := Γ', σ := σ } body
+      rw [hr'] at heta'
+      have heta := checkSeq_falls_eta sigs r { η := η, Γ := Γ, σ := σ } body
+      rw [hflow] at heta
+      have hfallcov : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls,
+          envCov η v'.Γ u.Γ := by
+        intro v' hv'
+        have hspec := hbody Γ' Γ hle hcov
+        rw [hr', hflow] at hspec
+        obtain ⟨u, hu, hle2⟩ := hspec v' hv'
+        refine ⟨u, hu, ?_⟩
+        have hηv' : v'.η = η := heta' v' hv'
+        rw [← hηv']
+        exact hle2.2.2.2.1
+      show envCov η (loopJoinEnv η Γ' fb'.falls writes)
+          (loopJoinEnv η Γ fb.falls writes)
+      exact loopJoinEnv_envCov (xs := writes) hcov hfallcov
+
+/-- THE ITERATION COVARIANCE: k rounds preserve (envLe, envCov) —
+    the TRIVIAL induction. Each step is the one-step covariance at
+    the current iterate pair; the coarse side's flowing along its
+    own trajectory is the carried invariant. -/
+theorem iterRound_cov (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
+    (body : List Instr) (writes : List «String») (σ : List Ty)
+    (hbody : ∀ Γ' Γ : TyEnv, envLe Γ' Γ → envCov η Γ' Γ →
+      specLe (checkSeq sigs r { η := η, Γ := Γ', σ := σ } body)
+              (checkSeq sigs r { η := η, Γ := Γ, σ := σ } body))
+    {Γ' Γ : TyEnv}
+    (hflows : ∀ j : Nat, ∃ fb : Flows,
+      checkSeq sigs r
+        { η := η, Γ := iterRound (joinRound η sigs r body writes σ) j Γ, σ := σ }
+        body = TCResult.flows fb)
+    (hle0 : envLe Γ' Γ) (hcov0 : envCov η Γ' Γ) :
+    ∀ k, envLe (iterRound (joinRound η sigs r body writes σ) k Γ')
+            (iterRound (joinRound η sigs r body writes σ) k Γ)
+      ∧ envCov η (iterRound (joinRound η sigs r body writes σ) k Γ')
+            (iterRound (joinRound η sigs r body writes σ) k Γ) := by
+  intro k
+  induction k with
+  | zero => exact ⟨hle0, hcov0⟩
+  | succ k ih =>
+      obtain ⟨hle, hcov⟩ := ih
+      obtain ⟨fb, hflow⟩ := hflows k
+      exact ⟨joinRound_cov (η := η) (sigs := sigs) (r := r) (body := body)
+                (writes := writes) (σ := σ) hbody hle hcov fb hflow,
+              joinRound_covC (η := η) (sigs := sigs) (r := r) (body := body)
+                (writes := writes) (σ := σ) hbody hle hcov fb hflow⟩
+
+
 /-- THE FUEL COROLLARY (conditional on the body-level transfer,
     sourcing, and constancy obligations): under those, no atom
     arrives at any written variable after round |writes|, so the
