@@ -540,6 +540,55 @@ theorem envLe_trans {Γ1 Γ2 Γ3 : TyEnv}
     obtain ⟨t1, ht1, hne1, hle1⟩ := h1.2.2 x t2 ht2 hne2
     exact ⟨t1, ht1, hne1, tmoves_trans hle1 hle2⟩
 
+/-- Every NORMALIZE-FIXED atom sits below its generalization.
+    The only exception is the raw object value atom
+    `isValue (obj loc)` when `η loc = true` (tagOf says
+    `.obj false`, the generalization lifts to `.obj (η loc)`) —
+    and that atom never occurs in the checker's worlds' bindings:
+    the kEval pushes run `normalizeTy η`, which applies exactly
+    the same lift, so the worlds' atoms are normalize-fixed. -/
+theorem tmovesV_genAtom_fixed (η : HeapCallableTy) : ∀ (a : VTy),
+    normalizeAtom η a = a →
+    tmovesV a (generalizeAtom η a) = Bool.true := by
+  intro a
+  induction a with
+  | isValue v =>
+      intro hfix
+      cases v with
+      | obj loc => exact absurd hfix (by simp [normalizeAtom])
+      | undefined => simp [generalizeAtom, tmovesV, tagOf]
+      | null => simp [generalizeAtom, tmovesV, tagOf]
+      | boolean b => simp [generalizeAtom, tmovesV, tagOf]
+      | number n => simp [generalizeAtom, tmovesV, tagOf]
+      | str s => simp [generalizeAtom, tmovesV, tagOf]
+      | listV vs => simp [generalizeAtom, tmovesV, tagOf]
+      | descV d => simp [generalizeAtom, tmovesV, tagOf]
+      | compl b v => simp [generalizeAtom, tmovesV, tagOf]
+  | anyValue c =>
+      intro _
+      cases c with
+      | undef | null | bool | num | str | list => simp [generalizeAtom, tmovesV]
+      | obj b => simp [generalizeAtom, tmovesV]
+      | desc => simp [generalizeAtom, tmovesV]
+  | desc fs => intro _; simp [generalizeAtom, tmovesV]
+  | complN p ihp =>
+      intro hfix
+      have hp : normalizeAtom η p = p := by
+        cases p with
+        | complN q =>
+            simp only [normalizeAtom] at hfix
+            injection hfix
+        | isValue v =>
+            cases v with
+            | obj loc => exact absurd hfix (by simp [normalizeAtom])
+            | undefined | null | boolean _ | number _ | str _
+            | listV _ | descV _ | compl _ _ => rfl
+        | anyValue c | desc fs | complT | notPresent => rfl
+      have hrec := ihp hp
+      simp [generalizeAtom, tmovesV, hrec]
+  | complT => intro _; rfl
+  | notPresent => intro _; rfl
+
 /-- THE ONE-STEP ROUND COVARIANCE: under the body's strict
     covariance (the checkSeq-level fact, available in SR) and the
     coarse side's flowing, one round preserves envLe. -/

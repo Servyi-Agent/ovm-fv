@@ -176,6 +176,7 @@ import Metalanguage.LoopFuel
 #print axioms joinRound_cov
 #print axioms joinRound_covC
 #print axioms iterRound_cov
+#print axioms tmovesV_genAtom_fixed
 #print axioms split1_congr
 #print axioms envStable_lookup_eq
 #print axioms envLe_of_lookup_eq
