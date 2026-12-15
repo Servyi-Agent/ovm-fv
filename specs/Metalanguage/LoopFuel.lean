@@ -754,6 +754,115 @@ theorem loopJoinEnv_const (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
   rw [hnone]
   rfl
 
+/- ## THE JOIN-ABOVE-FALL BRIDGE (body check G <= one round of
+    the loop check at G).
+
+    Each fall world of the body's check at G sits (in the
+    coverage order) below the round's join F(G): at the WRITTEN
+    vars the fall's atoms are in the collected and covered by
+    their generalizations (the atom lemma; the falls' atoms are
+    normalize-FIXED by the checker's push normalization); at the
+    NON-written vars the join falls back to G and the falls'
+    bindings refine it (meetTy_le_left / removeTy_le_left — the
+    splits are the only non-written rebinding). -/
+
+/-- The falls' binding atoms are normalize-fixed (the invariant;
+    provable by the checkSeq induction — the pushes are
+    normalizeTy'd, the meets/removes/splits preserve fixedness,
+    the kSets bind σ-slots whose atoms are fixed). -/
+def FallsAtomsFixed (η : HeapCallableTy) (w : World) : Prop :=
+  ∀ (x : «String») (t : Ty), tyLookup w.Γ x = some t →
+    ∀ a ∈ t, normalizeAtom η a = a
+
+/-- THE BRIDGE: each fall of the body's check at G is covered by
+    the round's join — body check G <= one round of the loop check
+    at G. The two falls'-binding invariants (fixedness and the
+    non-written refinement) are named; both are checkSeq-induction
+    obligations. -/
+theorem joinRound_above_fall (η : HeapCallableTy) (sigs : SigTable)
+    (r : Ty) (body : List Instr) (writes : List «String»)
+    (σ : List Ty) (Γ : TyEnv)
+    (hsub : ∀ x ∈ instrsWrites body, x ∈ writes)
+    (hinvar : ∀ u ∈ fallsOf (checkSeq sigs r { η := η, Γ := Γ, σ := σ } body),
+      FallsAtomsFixed η u ∧
+      ∀ x ∉ instrsWrites body,
+        ∃ t, tyLookup Γ x = some t ∧
+          ∀ t' ∈ tyLookup u.Γ x, tyLe t' t)
+    (u : World)
+    (hu : u ∈ fallsOf (checkSeq sigs r { η := η, Γ := Γ, σ := σ } body)) :
+    envLeR u.Γ (joinRound η sigs r body writes σ Γ) := by
+  cases hres : checkSeq sigs r { η := η, Γ := Γ, σ := σ } body with
+  | reject s why =>
+      rw [hres] at hu
+      exact absurd hu (by simp [fallsOf])
+  | flows fb =>
+      have hu0 := hu
+      rw [hres] at hu
+      obtain ⟨hfixu, hrefu⟩ := hinvar u hu0
+      simp only [joinRound, hres]
+      intro x t' ht'
+      by_cases hx : x ∈ writes
+      · -- the written var: the join binds np :: cur ++ gen; the
+        -- fall's atoms are collected and covered by their
+        -- generalizations (the fixed-atom lemma)
+        rw [loopJoinEnv_eq, tyLookup_append]
+        cases hJ : tyLookup (writes.filterMap (joinBinding η Γ fb.falls)) x with
+        | none =>
+            exfalso
+            obtain ⟨bind, hsome⟩ := joinBinding_always η Γ fb.falls x
+            have hsomeL := tyLookup_mem_some _ x bind
+              (List.mem_filterMap.mpr ⟨x, hx, hsome⟩)
+            rw [hJ] at hsomeL
+            exact absurd hsomeL (by simp)
+        | some bind =>
+            have hpair : (x, bind) ∈ writes.filterMap (joinBinding η Γ fb.falls) :=
+              tyLookup_some_mem _ x bind hJ
+            have hval := joinBinding_shape' η Γ fb.falls writes x bind hpair
+            have ht'eq : tyLookup u.Γ x = some t' := mem_opt_eq ht'
+            have hcollected : t' ∈ fb.falls.flatMap (fun v =>
+                match tyLookup v.Γ x with
+                | some t => [t]
+                | none => []) :=
+              List.mem_flatMap.mpr ⟨u, hu, by rw [ht'eq]; simp⟩
+            refine ⟨bind, ?_, ?_⟩
+            · exact mem_opt_of_eq rfl
+            · rw [hval]
+              have hfixa : ∀ a ∈ t', normalizeAtom η a = a := hfixu x t' ht'eq
+              unfold tyLe tmoves
+              simp only [List.all_eq_true, List.any_eq_true]
+              intro a ha
+              refine ⟨generalizeAtom η a, ?_, tmovesV_genAtom_fixed η a (hfixa a ha)⟩
+              refine (mem_eraseDups _ _).mpr ?_
+              refine List.mem_cons.mpr (Or.inr (List.mem_append.mpr (Or.inr ?_)))
+              refine (mem_eraseDups _ _).mpr ?_
+              refine List.mem_map.mpr ⟨a, ?_, rfl⟩
+              have hflat : a ∈ (fb.falls.flatMap (fun v =>
+                  match tyLookup v.Γ x with
+                  | some t => [t]
+                  | none => [])).flatten := by
+                have heq : a ∈ (fb.falls.flatMap (fun v =>
+                  match tyLookup v.Γ x with
+                  | some t => [t]
+                  | none => [])).flatten ↔
+                  ∃ t ∈ fb.falls.flatMap (fun v =>
+                    match tyLookup v.Γ x with
+                    | some t => [t]
+                    | none => []), a ∈ t := by simp
+                exact heq.mpr ⟨t', hcollected, ha⟩
+              exact hflat
+
+      · -- the non-written var: the join falls back to Γ; the
+        -- falls' binding refines it (the splits are the only
+        -- non-written rebinding, and they refine)
+        have hnotin : x ∉ instrsWrites body :=
+          fun hmem => hx (hsub x hmem)
+        have hconst : tyLookup (loopJoinEnv η Γ fb.falls writes) x
+            = tyLookup Γ x := loopJoinEnv_const η Γ fb.falls writes x hx
+        obtain ⟨t, ht, hle⟩ := hrefu x hnotin
+        refine ⟨t, ?_, hle t' ht'⟩
+        rw [hconst]
+        exact mem_opt_of_eq ht
+
 /-- Constancy propagates through the iteration. -/
 theorem joinRound_iter_const (η : HeapCallableTy) (sigs : SigTable)
     (r : Ty) (body : List Instr) (writes : List «String») (σ : List Ty)
