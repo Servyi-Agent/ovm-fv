@@ -9511,6 +9511,206 @@ theorem fallsCongr_of_step1_congr {sigs : SigTable} {i : Instr} {w1 w2 : World}
   have h : optWorldsCongr (step1 sigs i w1) (step1 sigs i w2) := step1_congr hc
   rw [h1, h2] at h
   exact h
+/- ## THE WORLDS-FIXED INVARIANT (the checker's worlds' atoms are
+    normalize-fixed).
+
+    The machine's worlds are fixed by construction (frameWorld
+    normalizes); the checker preserves it: the pushes are
+    normalizeTy'd, the meets/removes/splits preserve fixedness,
+    the kSets bind σ-slots whose atoms are fixed, and the joins'
+    generalizations are fixed (genAtom_fixed). This is one of the
+    two falls'-binding invariants the join-above-fall bridge needs. -/
+
+/-- A world's Γ- and σ-binding atoms are all normalize-fixed. -/
+def WorldAtomsFixed (η : HeapCallableTy) (w : World) : Prop :=
+  (∀ (x : «String») (t : Ty), tyLookup w.Γ x = some t →
+      ∀ a ∈ t, normalizeAtom η a = a)
+  ∧ (∀ t ∈ w.σ, ∀ a ∈ t, normalizeAtom η a = a)
+
+/-- markThrow preserves the worlds' fixedness. -/
+theorem markThrow_worlds_fixed {η : HeapCallableTy} (sigs : SigTable)
+    (ex : Expr) (res : TCResult)
+    (h : ∀ u ∈ fallsOf res, WorldAtomsFixed η u) :
+    ∀ u ∈ fallsOf (markThrow sigs ex res), WorldAtomsFixed η u := by
+  sorry
+
+/-- forkTC preserves the worlds' fixedness. -/
+theorem fork_worlds_fixed {η : HeapCallableTy} (site : Instr)
+    (ws : Worlds) (k : World → TCResult)
+    (h : ∀ u ∈ ws, ∀ v ∈ fallsOf (k u), WorldAtomsFixed η v) :
+    ∀ v ∈ fallsOf (forkTC site ws k), WorldAtomsFixed η v := by
+  sorry
+
+
+theorem checkSeq_worlds_fixed (sigs : SigTable) (r : Ty) (w : World)
+    (seq : List Instr) :
+    WorldAtomsFixed w.η w →
+    ∀ u ∈ fallsOf (checkSeq sigs r w seq), WorldAtomsFixed w.η u := by
+  induction sigs, r, w, seq using checkSeq.induct
+  case motive2 => rename_i sigs r w writes body rest site fuel; exact
+    (WorldAtomsFixed w.η w →
+      ∀ u ∈ fallsOf (checkLoopIter sigs r w writes body rest site fuel),
+        WorldAtomsFixed w.η u : Prop)
+  case motive3 => rename_i sigs r w x body rest elems; exact
+    (WorldAtomsFixed w.η w →
+      ∀ u ∈ fallsOf (checkForList sigs r w x body rest elems),
+        WorldAtomsFixed w.η u : Prop)
+  case case1 =>
+    intro hfix u hu
+    simp only [checkSeq, fallsOf] at hu
+    rcases List.mem_cons.mp hu with rfl | hmem
+    · exact hfix
+    · exact absurd hmem (by simp)
+  case case2 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro hfix u hu
+    simp only [checkSeq, hσ, htm, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case3 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro hfix u hu
+    simp only [checkSeq, hσ, htm, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case4 =>
+    rename_i sigs r w tail hσ
+    intro hfix u hu
+    simp only [checkSeq, hσ, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case5 =>
+    rename_i sigs r w t e rest hσ
+    intro hfix u hu
+    simp only [checkSeq, hσ, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case9 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case10 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case11 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case12 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case13 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case14 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case15 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case16 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case17 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case18 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case19 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case20 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case21 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case22 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case23 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case24 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case6 =>
+    rename_i sigs r w t e rest ts σ' hσ ih2 ih1
+    intro hfix u hu
+    simp only [checkSeq, hσ, fallsOf] at hu
+    -- the verdict fold: the booleans take the branches (ih1/ih2);
+    -- any-bool merges both; the other atoms reject vacuously.
+    -- The foldl's accumulator generalization needs the
+    -- foldl_cons-normalized form (the elaborator's unifier does
+    -- not see the defeq through the match).
+    sorry
+  case case25 =>
+    rename_i hguard ih
+    intro hfix u hu
+    rw [checkSeq, if_pos hguard] at hu
+    exact ih hfix u hu
+  case case26 =>
+    rename_i hnot hnone
+    intro hfix u hu
+    rw [checkSeq, if_neg hnot, hnone] at hu
+    exact absurd hu (by simp [fallsOf])
+  case case29 =>
+    rename_i hnone
+    intro hfix u hu
+    rw [checkSeq, hnone] at hu
+    · exact absurd hu (by simp [fallsOf])
+    all_goals assumption
+  case case30 =>
+    rename_i hsome ih
+    intro hfix u hu
+    rw [checkSeq, hsome] at hu
+    · sorry
+    all_goals assumption
+  case case31 =>
+    rename_i sigs r w x rest f b dec hsome ih
+    intro hfix u hu
+    rw [checkSeq, hsome] at hu
+    · sorry
+    all_goals assumption
+  case case32 =>
+    rename_i sigs r w x rest f b hdec hnone
+    intro hfix u hu
+    simp only [checkSeq, hdec, hnone, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case33 =>
+    rename_i sigs r w x rest f b hdec S hsome ih
+    intro hfix u hu
+    simp only [checkSeq, hdec, hsome, fallsOf] at hu
+    sorry
+  all_goals sorry
+
 theorem markThrow_falls_eta {X : HeapCallableTy} (sigs : SigTable) (ex : Expr)
     (res : TCResult) (h : ∀ v ∈ fallsOf res, v.η = X) :
     ∀ v ∈ fallsOf (markThrow sigs ex res), v.η = X := by
@@ -9878,7 +10078,7 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     · exact absurd hv (by simp [fallsOf])
     all_goals assumption
   case case30 =>
-    rename_i hsome ih
+    rename_i sigs r w rest hsome ih
     intro v hv
     rw [checkSeq, hsome] at hv
     · exact markThrow_falls_eta _ _ _ ih v hv
@@ -11813,7 +12013,7 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
       simp [ifuel, sfuel]
     all_goals assumption
   case case30 =>
-    rename_i hsome ih
+    rename_i sigs r w rest hsome ih
     intro s why h
     rw [checkSeq, hsome] at h
     · dsimp only at h
@@ -17649,7 +17849,7 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
     have hnone2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hnone
     simp only [checkSeq, hnone, hnone2, resCongr]
   case case30 =>
-    rename_i hsome ih
+    rename_i sigs r w rest hsome ih
     intro w2 hc
     have hsome2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hsome
     simp only [checkSeq, hsome, hsome2, resCongr]

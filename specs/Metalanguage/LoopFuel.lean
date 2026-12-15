@@ -589,6 +589,27 @@ theorem tmovesV_genAtom_fixed (η : HeapCallableTy) : ∀ (a : VTy),
   | complT => intro _; rfl
   | notPresent => intro _; rfl
 
+/-- The generalization's image is normalize-fixed (the genAtom
+    never outputs an isValue, so the normalize's only lifting arm
+    is unreachable on its outputs). -/
+theorem genAtom_fixed (η : HeapCallableTy) : ∀ (a : VTy),
+    normalizeAtom η (generalizeAtom η a) = generalizeAtom η a := by
+  intro a
+  induction a with
+  | isValue v =>
+      cases v with
+      | obj loc => simp [generalizeAtom, normalizeAtom]
+      | undefined | null | boolean _ | number _ | str _
+      | listV _ | descV _ | compl _ _ => simp [generalizeAtom, normalizeAtom]
+  | anyValue c =>
+      cases c with
+      | undef | null | bool | num | str | list | obj _ | desc =>
+          simp [generalizeAtom, normalizeAtom]
+  | desc fs => simp [generalizeAtom, normalizeAtom]
+  | complN p ih => simp [generalizeAtom, normalizeAtom, ih]
+  | complT => rfl
+  | notPresent => rfl
+
 /-- THE ONE-STEP ROUND COVARIANCE: under the body's strict
     covariance (the checkSeq-level fact, available in SR) and the
     coarse side's flowing, one round preserves envLe. -/
