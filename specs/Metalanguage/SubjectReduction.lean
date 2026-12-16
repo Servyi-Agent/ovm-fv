@@ -9527,189 +9527,609 @@ def WorldAtomsFixed (η : HeapCallableTy) (w : World) : Prop :=
       ∀ a ∈ t, normalizeAtom η a = a)
   ∧ (∀ t ∈ w.σ, ∀ a ∈ t, normalizeAtom η a = a)
 
+/-- The stack-tail world stays fixed: the σ-component of fixedness
+    is downward-closed under stack tails (the popped head's atoms
+    are simply dropped). -/
+theorem worlds_fixed_tail {η : HeapCallableTy} {w : World} {ts : Ty}
+    {σ' : List Ty} (hfix : WorldAtomsFixed η w) (hσ : w.σ = ts :: σ') :
+    WorldAtomsFixed η { w with σ := σ' } := by
+  obtain ⟨hΓ, hσf⟩ := hfix
+  refine ⟨hΓ, ?_⟩
+  intro t ht
+  exact hσf t (by rw [hσ]; exact List.mem_cons_of_mem _ ht)
+
+/-- mergeTC preserves the falls' worlds-fixedness. -/
+theorem mergeTC_worlds_fixed {η : HeapCallableTy} (a b : TCResult)
+    (ha : ∀ v ∈ fallsOf a, WorldAtomsFixed η v)
+    (hb : ∀ v ∈ fallsOf b, WorldAtomsFixed η v) :
+    ∀ v ∈ fallsOf (mergeTC a b), WorldAtomsFixed η v := by
+  cases a with
+  | reject s why => intro v hv; exact absurd hv (by simp [fallsOf, mergeTC])
+  | flows fa =>
+      cases b with
+      | reject s why => intro v hv; exact absurd hv (by simp [fallsOf, mergeTC])
+      | flows fb =>
+          intro v hv
+          simp only [mergeTC, fallsOf, List.mem_append] at hv
+          rcases hv with h | h
+          · exact ha v h
+          · exact hb v h
+
+/-- The seeded fork-fold preserves the falls' worlds-fixedness. -/
+theorem foldl_mergeTC_worlds_fixed {η : HeapCallableTy} {α : Type}
+    (ws : List α) (f : α → TCResult) (seed : TCResult)
+    (hseed : ∀ v ∈ fallsOf seed, WorldAtomsFixed η v)
+    (hf : ∀ a ∈ ws, ∀ v ∈ fallsOf (f a), WorldAtomsFixed η v) :
+    ∀ v ∈ fallsOf (ws.foldl (fun acc a => mergeTC acc (f a)) seed),
+      WorldAtomsFixed η v := by
+  induction ws generalizing seed with
+  | nil => intro v hv; exact hseed v hv
+  | cons a ws' ih =>
+      intro v hv
+      refine ih (mergeTC seed (f a)) ?_ ?_ v hv
+      · exact mergeTC_worlds_fixed seed (f a) hseed
+          (hf a (List.mem_cons_self ..))
+      · intro b hb
+        exact hf b (List.mem_cons.mpr (Or.inr hb))
+
 /-- markThrow preserves the worlds' fixedness. -/
 theorem markThrow_worlds_fixed {η : HeapCallableTy} (sigs : SigTable)
     (ex : Expr) (res : TCResult)
     (h : ∀ u ∈ fallsOf res, WorldAtomsFixed η u) :
     ∀ u ∈ fallsOf (markThrow sigs ex res), WorldAtomsFixed η u := by
-  sorry
+  unfold markThrow
+  cases res with
+  | reject s why => intro u hu; exact absurd hu (by simp [fallsOf])
+  | flows fr => exact h
 
 /-- forkTC preserves the worlds' fixedness. -/
 theorem fork_worlds_fixed {η : HeapCallableTy} (site : Instr)
     (ws : Worlds) (k : World → TCResult)
     (h : ∀ u ∈ ws, ∀ v ∈ fallsOf (k u), WorldAtomsFixed η v) :
     ∀ v ∈ fallsOf (forkTC site ws k), WorldAtomsFixed η v := by
-  sorry
+  cases ws with
+  | nil => intro v hv; exact absurd hv (by simp [fallsOf, forkTC])
+  | cons u ws' =>
+      intro v hv
+      exact foldl_mergeTC_worlds_fixed (u :: ws') (fun u' => k u') noFlows
+        (by intro v hv; exact absurd hv (by simp [fallsOf, noFlows]))
+        h v hv
 
 
-theorem checkSeq_worlds_fixed (sigs : SigTable) (r : Ty) (w : World)
-    (seq : List Instr) :
-    WorldAtomsFixed w.η w →
-    ∀ u ∈ fallsOf (checkSeq sigs r w seq), WorldAtomsFixed w.η u := by
-  induction sigs, r, w, seq using checkSeq.induct
-  case motive2 => rename_i sigs r w writes body rest site fuel; exact
-    (WorldAtomsFixed w.η w →
-      ∀ u ∈ fallsOf (checkLoopIter sigs r w writes body rest site fuel),
-        WorldAtomsFixed w.η u : Prop)
-  case motive3 => rename_i sigs r w x body rest elems; exact
-    (WorldAtomsFixed w.η w →
-      ∀ u ∈ fallsOf (checkForList sigs r w x body rest elems),
-        WorldAtomsFixed w.η u : Prop)
-  case case1 =>
-    intro hfix u hu
-    simp only [checkSeq, fallsOf] at hu
-    rcases List.mem_cons.mp hu with rfl | hmem
-    · exact hfix
-    · exact absurd hmem (by simp)
-  case case2 =>
-    rename_i sigs r w tail ts σ' hσ htm
-    intro hfix u hu
-    simp only [checkSeq, hσ, htm, fallsOf] at hu
-    exact absurd hu (by simp)
-  case case3 =>
-    rename_i sigs r w tail ts σ' hσ htm
-    intro hfix u hu
-    simp only [checkSeq, hσ, htm, fallsOf] at hu
-    exact absurd hu (by simp)
-  case case4 =>
-    rename_i sigs r w tail hσ
-    intro hfix u hu
-    simp only [checkSeq, hσ, fallsOf] at hu
-    exact absurd hu (by simp)
-  case case5 =>
-    rename_i sigs r w t e rest hσ
-    intro hfix u hu
-    simp only [checkSeq, hσ, fallsOf] at hu
-    exact absurd hu (by simp)
-  case case9 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case10 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case11 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case12 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case13 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case14 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case15 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case16 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case17 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case18 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case19 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case20 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case21 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case22 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case23 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case24 =>
-    rename_i ih
-    intro hfix u hu
-    rw [checkSeq] at hu
-    exact ih hfix u hu
-  case case6 =>
-    rename_i sigs r w t e rest ts σ' hσ ih2 ih1
-    intro hfix u hu
-    simp only [checkSeq, hσ, fallsOf] at hu
-    -- the verdict fold: the booleans take the branches (ih1/ih2);
-    -- any-bool merges both; the other atoms reject vacuously.
-    -- The foldl's accumulator generalization needs the
-    -- foldl_cons-normalized form (the elaborator's unifier does
-    -- not see the defeq through the match).
-    sorry
-  case case25 =>
-    rename_i hguard ih
-    intro hfix u hu
-    rw [checkSeq, if_pos hguard] at hu
-    exact ih hfix u hu
-  case case26 =>
-    rename_i hnot hnone
-    intro hfix u hu
-    rw [checkSeq, if_neg hnot, hnone] at hu
-    exact absurd hu (by simp [fallsOf])
-  case case29 =>
-    rename_i hnone
-    intro hfix u hu
-    rw [checkSeq, hnone] at hu
+/-- The normalizeTy'd slots are atom-fixed (each output atom is its
+    own normalization). -/
+theorem normalizeTy_atoms_fixed (η : HeapCallableTy) : ∀ (t : Ty),
+    ∀ a ∈ normalizeTy η t, normalizeAtom η a = a := by
+  intro t a ha
+  simp only [normalizeTy, List.mem_map] at ha
+  obtain ⟨b, -, hab⟩ := ha
+  rw [← hab]
+  exact normalizeAtom_idem η b
+
+/-- testTypeP's outputs are atom-fixed (class atoms, boolean and
+    string singletons — the normalize never touches them). -/
+theorem testTypeP_atoms_fixed (η : HeapCallableTy) (p : Prim) {T : Ty}
+    (h : testTypeP p = some T) :
+    ∀ a ∈ T, normalizeAtom η a = a := by
+  intro a ha
+  cases p with
+  | pThrowC | pPred _ _ | pIsNormalC | pIsThrowC | pWrapC | pUnwrapC
+  | pIsCompletion | pDescField _ | pHasField _ | pHasCall | pHasCtor =>
+      have h2 : (none : Option Ty) = some T := by simpa [testTypeP] using h
+      exact absurd h2 (by simp)
+  | pIsObj =>
+      have h2 : [.anyValue (.obj Bool.true), .anyValue (.obj Bool.false)] = T := by
+        simpa [testTypeP, objT] using h
+      rw [← h2] at ha
+      rcases List.mem_cons.mp ha with rfl | ha2
+      · rfl
+      · rcases List.mem_singleton.mp ha2 with rfl
+        rfl
+  | pIsNotObj =>
+      have h2 : (anyTags.filter (fun c => !c.isObj)).map VTy.anyValue = T := by
+        simpa [testTypeP, anyOf] using h
+      rw [← h2] at ha
+      simp only [List.mem_map] at ha
+      obtain ⟨c, -, rfl⟩ := ha
+      rfl
+  | pIsNotU =>
+      have h2 : (anyTags.filter (fun c => c != Ctor.undef)).map VTy.anyValue = T := by
+        simpa [testTypeP, anyOf] using h
+      rw [← h2] at ha
+      simp only [List.mem_map] at ha
+      obtain ⟨c, -, rfl⟩ := ha
+      rfl
+  | pIsU =>
+      have h2 : [.anyValue Ctor.undef] = T := by simpa [testTypeP] using h
+      rw [← h2] at ha
+      rcases List.mem_singleton.mp ha with rfl
+      rfl
+  | pIsNull =>
+      have h2 : [.anyValue Ctor.null] = T := by simpa [testTypeP] using h
+      rw [← h2] at ha
+      rcases List.mem_singleton.mp ha with rfl
+      rfl
+  | pNullOrUnd =>
+      have h2 : [.anyValue Ctor.undef, .anyValue Ctor.null] = T := by
+        simpa [testTypeP] using h
+      rw [← h2] at ha
+      rcases List.mem_cons.mp ha with rfl | ha2
+      · rfl
+      · rcases List.mem_singleton.mp ha2 with rfl
+        rfl
+  | pIsTrue =>
+      have h2 : [.isValue (.boolean Bool.true)] = T := by simpa [testTypeP] using h
+      rw [← h2] at ha
+      rcases List.mem_singleton.mp ha with rfl
+      rfl
+  | pIsFalse =>
+      have h2 : [.isValue (.boolean Bool.false)] = T := by simpa [testTypeP] using h
+      rw [← h2] at ha
+      rcases List.mem_singleton.mp ha with rfl
+      rfl
+  | pIsStr st =>
+      have h2 : [.isValue (.str st)] = T := by simpa [testTypeP] using h
+      rw [← h2] at ha
+      rcases List.mem_singleton.mp ha with rfl
+      rfl
+  | pIsType st =>
+      have h2 : typeMask st = T := by simpa [testTypeP] using h
+      rw [← h2] at ha
+      simp only [typeMask] at ha
+      split at ha
+      · rcases List.mem_cons.mp ha with rfl | ha3
+        · rfl
+        · exact absurd ha3 (by simp)
+      · rcases List.mem_cons.mp ha with rfl | ha3
+        · rfl
+        · exact absurd ha3 (by simp)
+      · rcases List.mem_cons.mp ha with rfl | ha3
+        · rfl
+        · exact absurd ha3 (by simp)
+      · exact absurd ha (by simp)
+
+/-- A pushed fixed slot extends the world's fixedness. -/
+theorem worlds_fixed_push {η : HeapCallableTy} {w : World} {t : Ty}
+    (hfix : WorldAtomsFixed η w)
+    (ht : ∀ a ∈ t, normalizeAtom η a = a) :
+    WorldAtomsFixed η { w with σ := t :: w.σ } :=
+  ⟨hfix.1, fun s hs => by
+    rcases List.mem_cons.mp hs with h | h
+    · rw [h]; exact ht
+    · exact hfix.2 s h⟩
+
+/-- A fixed binding and a fixed pushed slot extend the world. -/
+theorem worlds_fixed_bind_push {η : HeapCallableTy} {w : World}
+    {x : «String»} {t : Ty} {s : Ty}
+    (hfix : WorldAtomsFixed η w)
+    (ht : ∀ a ∈ t, normalizeAtom η a = a)
+    (hs : ∀ a ∈ s, normalizeAtom η a = a) :
+    WorldAtomsFixed η { w with Γ := (x, t) :: w.Γ, σ := s :: w.σ } :=
+  ⟨fun y t' hlk => by
+      have hlk2 : tyLookup ((x, t) :: w.Γ) y = some t' := hlk
+      simp only [tyLookup] at hlk2
+      split at hlk2
+      · injection hlk2 with h3
+        rw [← h3]
+        exact ht
+      · exact hfix.1 y t' hlk2,
+    fun s' hs' => by
+      rcases List.mem_cons.mp hs' with h | h
+      · rw [h]; exact hs
+      · exact hfix.2 s' h⟩
+
+/-- A fixed binding alone extends the world (same σ). -/
+theorem worlds_fixed_bind {η : HeapCallableTy} {w : World}
+    {x : «String»} {t : Ty}
+    (hfix : WorldAtomsFixed η w)
+    (ht : ∀ a ∈ t, normalizeAtom η a = a) :
+    WorldAtomsFixed η { w with Γ := (x, t) :: w.Γ } :=
+  ⟨fun y t' hlk => by
+      have hlk2 : tyLookup ((x, t) :: w.Γ) y = some t' := hlk
+      simp only [tyLookup] at hlk2
+      split at hlk2
+      · injection hlk2 with h3
+        rw [← h3]
+        exact ht
+      · exact hfix.1 y t' hlk2,
+    hfix.2⟩
+
+/-- The meet's output is one of its operands, so fixed operands
+    give a fixed meet. -/
+theorem meetAtom_fixed {η : HeapCallableTy} (b c : VTy)
+    (hb : normalizeAtom η b = b) (hc : normalizeAtom η c = c)
+    {m : VTy} (hm : meetAtom b c = some m) :
+    normalizeAtom η m = m := by
+  cases b with
+  | isValue v =>
+      cases c with
+      | isValue w =>
+          simp only [meetAtom] at hm
+          split at hm
+          · injection hm with hm; rw [← hm]; exact hb
+          · exact absurd hm (by simp)
+      | anyValue cc =>
+          simp only [meetAtom] at hm
+          split at hm
+          · injection hm with hm; rw [← hm]; exact hb
+          · exact absurd hm (by simp)
+      | desc _ | complN _ | complT | notPresent =>
+          exact absurd hm (by simp [meetAtom])
+  | anyValue cc =>
+      cases c with
+      | isValue v =>
+          simp only [meetAtom] at hm
+          split at hm
+          · injection hm with hm; rw [← hm]; exact hc
+          · exact absurd hm (by simp)
+      | anyValue cc2 =>
+          simp only [meetAtom] at hm
+          split at hm
+          · injection hm with hm; rw [← hm]; exact hb
+          · exact absurd hm (by simp)
+      | desc fs2 =>
+          cases cc with
+          | desc => injection hm with hm; rw [← hm]; exact hc
+          | undef | null | bool | num | str | list | obj _ =>
+              exact absurd hm (by simp [meetAtom])
+      | complN _ | complT | notPresent =>
+          exact absurd hm (by simp [meetAtom])
+  | desc _ =>
+      cases c with
+      | desc _ =>
+          simp only [meetAtom] at hm
+          split at hm
+          · injection hm with hm; rw [← hm]; exact hb
+          · exact absurd hm (by simp)
+      | anyValue cc2 =>
+          cases cc2 with
+          | desc => injection hm with hm; rw [← hm]; exact hb
+          | undef | null | bool | num | str | list | obj _ =>
+              exact absurd hm (by simp [meetAtom])
+      | isValue _ | complN _ | complT | notPresent =>
+          exact absurd hm (by simp [meetAtom])
+  | complN _ | complT =>
+      exact absurd hm (by simp [meetAtom])
+  | notPresent =>
+      cases c with
+      | notPresent => injection hm with hm; rw [← hm]; rfl
+      | _ => exact absurd hm (by simp [meetAtom])
+
+/-- The meet stays in the fixed lattice. -/
+theorem meetTy_atoms_fixed {η : HeapCallableTy} {S T : Ty}
+    (hS : ∀ a ∈ S, normalizeAtom η a = a)
+    (hT : ∀ a ∈ T, normalizeAtom η a = a) :
+    ∀ a ∈ meetTy S T, normalizeAtom η a = a := by
+  intro a ha
+  simp only [meetTy, List.mem_flatMap] at ha
+  obtain ⟨b, hb, hbu⟩ := ha
+  obtain ⟨c, hc, hcu⟩ := hbu
+  cases hme : meetAtom b c with
+  | none => rw [hme] at hcu; exact absurd hcu (by simp)
+  | some m =>
+      rw [hme] at hcu
+      rcases List.mem_cons.mp hcu with rfl | h'
+      · exact meetAtom_fixed b c (hS b hb) (hT c hc) hme
+      · cases h'
+
+/-- removeAtom's outputs are the atom itself (fixed) or the boolean
+    puncture atoms (fixed). -/
+theorem removeAtom_fixed {η : HeapCallableTy} {a : VTy} {T : Ty}
+    (ha : normalizeAtom η a = a) :
+    ∀ b ∈ removeAtom a T, normalizeAtom η b = b := by
+  intro b hb
+  unfold removeAtom at hb
+  by_cases h1 : T.any (fun c => tmovesV a c) = true
+  · rw [if_pos h1] at hb; exact absurd hb (by simp)
+  · rw [if_neg h1] at hb
+    by_cases h2 : isBoolClass a = true
+    · rw [if_pos h2] at hb
+      by_cases h3 : (T.any (isBoolSing Bool.true)
+          && T.any (isBoolSing Bool.false)) = true
+      · rw [if_pos h3] at hb; exact absurd hb (by simp)
+      · rw [if_neg h3] at hb
+        by_cases h4 : T.any (isBoolSing Bool.true) = true
+        · rw [if_pos h4] at hb
+          rcases List.mem_cons.mp hb with rfl | hb'
+          · rfl
+          · cases hb'
+        · rw [if_neg h4] at hb
+          by_cases h5 : T.any (isBoolSing Bool.false) = true
+          · rw [if_pos h5] at hb
+            rcases List.mem_cons.mp hb with rfl | hb'
+            · rfl
+            · cases hb'
+          · rw [if_neg h5] at hb
+            rcases List.mem_cons.mp hb with rfl | hb'
+            · rfl
+            · cases hb'
+    · rw [if_neg h2] at hb
+      rcases List.mem_cons.mp hb with rfl | hb'
+      · exact ha
+      · cases hb'
+
+theorem removeTy_atoms_fixed {η : HeapCallableTy} {S T : Ty}
+    (hS : ∀ a ∈ S, normalizeAtom η a = a) :
+    ∀ a ∈ removeTy S T, normalizeAtom η a = a := by
+  intro a ha
+  simp only [removeTy, List.mem_flatMap] at ha
+  obtain ⟨b, hb, hbu⟩ := ha
+  exact removeAtom_fixed (hS b hb) a hbu
+
+/-- split1's worlds are fixed: the meets/removes keep the Γ-side
+    lattice, the pushed verdict atoms are boolean singletons. -/
+theorem split1_worlds_fixed (x : «String») (T : Ty) (w : World)
+    (hT : ∀ b ∈ T, normalizeAtom w.η b = b)
+    (hfix : WorldAtomsFixed w.η w) :
+    ∀ u ∈ split1 x T w, WorldAtomsFixed u.η u := by
+  intro u hu
+  unfold split1 at hu
+  cases hl : tyLookup w.Γ x with
+  | none => rw [hl] at hu; exact absurd hu (by simp)
+  | some S =>
+      rw [hl] at hu
+      have hSfix : ∀ a ∈ S, normalizeAtom w.η a = a := hfix.1 x S hl
+      have hmeets : ∀ a ∈ meetTy S T, normalizeAtom w.η a = a :=
+        meetTy_atoms_fixed hSfix hT
+      have hrem : ∀ a ∈ removeTy S T, normalizeAtom w.η a = a :=
+        removeTy_atoms_fixed hSfix
+      have hpushT : ∀ a ∈ [.isValue (.boolean Bool.true)],
+          normalizeAtom w.η a = a := fun a ha => by
+        rcases List.mem_singleton.mp ha with rfl; rfl
+      have hpushF : ∀ a ∈ [.isValue (.boolean Bool.false)],
+          normalizeAtom w.η a = a := fun a ha => by
+        rcases List.mem_singleton.mp ha with rfl; rfl
+      rcases List.mem_append.mp hu with h | h
+      · cases hm : meetTy S T with
+        | nil => rw [hm] at h; exact absurd h (by simp)
+        | cons a as =>
+            rw [hm] at h hmeets
+            rcases List.mem_cons.mp h with heq | htl
+            · subst heq
+              exact worlds_fixed_bind_push hfix hmeets hpushT
+            · exact absurd htl (by simp)
+      · cases hm : removeTy S T with
+        | nil => rw [hm] at h; exact absurd h (by simp)
+        | cons a as =>
+            rw [hm] at h hrem
+            rcases List.mem_cons.mp h with heq | htl
+            · subst heq
+              exact worlds_fixed_bind_push hfix hrem hpushF
+            · exact absurd htl (by simp)
+
+/-- splitP1's worlds are fixed (the split bindings are singletons of
+    the input binding's atoms). -/
+theorem splitP1_worlds_fixed (x : «String») (dec : VTy → Bool) (w : World)
+    (hfix : WorldAtomsFixed w.η w) :
+    ∀ u ∈ splitP1 x dec w, WorldAtomsFixed u.η u := by
+  intro u hu
+  unfold splitP1 at hu
+  cases hl : tyLookup w.Γ x with
+  | none => rw [hl] at hu; exact absurd hu (by simp)
+  | some S =>
+      rw [hl] at hu
+      have hSfix : ∀ a ∈ S, normalizeAtom w.η a = a := hfix.1 x S hl
+      have hpush : ∀ (bb : Bool) (v : VTy), v ∈ [.isValue (.boolean bb)] →
+          normalizeAtom w.η v = v := fun _ v ha => by
+        rcases List.mem_singleton.mp ha with rfl; rfl
+      rcases List.mem_flatMap.mp hu with ⟨a, ha, hmem⟩
+      simp only [splitP1At] at hmem
+      rcases List.mem_cons.mp hmem with heq | htl
+      · subst heq
+        exact worlds_fixed_bind_push hfix
+          (fun a' ha' => by
+            rcases List.mem_singleton.mp ha' with rfl
+            exact hSfix _ ha) (hpush (dec a))
+      · exact absurd htl (by simp)
+
+/-- splitP1Und's worlds are fixed (the any-desc und split pushes
+    boolean singletons; the rest routes to splitP1At). -/
+theorem splitP1Und_worlds_fixed (x : «String») (b : Bool) (dec : VTy → Bool)
+    (w : World) (hfix : WorldAtomsFixed w.η w) :
+    ∀ u ∈ splitP1Und x b dec w, WorldAtomsFixed u.η u := by
+  intro u hu
+  unfold splitP1Und at hu
+  cases hl : tyLookup w.Γ x with
+  | none => rw [hl] at hu; exact absurd hu (by simp)
+  | some S =>
+      rw [hl] at hu
+      have hSfix : ∀ a ∈ S, normalizeAtom w.η a = a := hfix.1 x S hl
+      have hpush : ∀ (bb : Bool) (v : VTy), v ∈ [.isValue (.boolean bb)] →
+          normalizeAtom w.η v = v := fun _ v ha => by
+        rcases List.mem_singleton.mp ha with rfl; rfl
+      rcases List.mem_flatMap.mp hu with ⟨a, ha, hmem⟩
+      have hbind : ∀ (bb : Bool),
+          WorldAtomsFixed w.η
+              { w with Γ := (x, [a]) :: w.Γ, σ := [.isValue (.boolean bb)] :: w.σ } :=
+        fun bb => worlds_fixed_bind_push hfix
+          (fun a' ha' => by
+            rcases List.mem_singleton.mp ha' with rfl
+            exact hSfix _ ha) (hpush bb)
+      cases a with
+      | anyValue c =>
+          cases c with
+          | desc =>
+              rcases List.mem_cons.mp hmem with heq | htl
+              · subst heq
+                exact hbind b
+              · rcases List.mem_singleton.mp htl with rfl
+                exact hbind (!b)
+          | undef | null | bool | num | str | list | obj _ =>
+              simp only [splitP1At] at hmem
+              rcases List.mem_cons.mp hmem with heq | htl
+              · subst heq
+                exact hbind (dec _ == b)
+              · exact absurd htl (by simp)
+      | isValue v | desc _ | complN _ | complT | notPresent =>
+          simp only [splitP1At] at hmem
+          rcases List.mem_cons.mp hmem with heq | htl
+          · subst heq
+            exact hbind (dec _ == b)
+          · exact absurd htl (by simp)
+
+/-- markDebt preserves the worlds' fixedness (it only records the
+    debt on assumes). -/
+theorem markDebt_worlds_fixed {η : HeapCallableTy} (why : «String»)
+    (res : TCResult)
+    (h : ∀ v ∈ fallsOf res, WorldAtomsFixed η v) :
+    ∀ v ∈ fallsOf (markDebt why res), WorldAtomsFixed η v := by
+  unfold markDebt
+  cases res with
+  | reject s w => intro v hv; exact absurd hv (by simp [fallsOf])
+  | flows f => exact h
+
+/-- boolBranchTC preserves the worlds' fixedness. -/
+theorem boolBranchTC_worlds_fixed {η : HeapCallableTy} (site : Instr)
+    (ts : Ty) (tRes fRes : TCResult)
+    (ht : ∀ v ∈ fallsOf tRes, WorldAtomsFixed η v)
+    (hf : ∀ v ∈ fallsOf fRes, WorldAtomsFixed η v) :
+    ∀ v ∈ fallsOf (boolBranchTC site ts tRes fRes), WorldAtomsFixed η v := by
+  unfold boolBranchTC
+  refine foldl_mergeTC_worlds_fixed ts
+    (fun a =>
+      match a with
+      | .isValue (.boolean Bool.true) => tRes
+      | .isValue (.boolean Bool.false) => fRes
+      | .anyValue .bool => mergeTC tRes fRes
+      | _ => .reject site "loop verdict is not boolean") vacOk ?_ ?_
+  · intro v hv; exact absurd hv (by simp [fallsOf, vacOk])
+  · intro a ha
+    cases a with
+    | isValue bv =>
+        cases bv with
+        | boolean b =>
+            cases b with
+            | true => exact ht
+            | false => exact hf
+        | undefined | null | listV _ | number _ | str _ | obj _
+        | descV _ | compl _ _ => intro v hv; exact absurd hv (by simp [fallsOf])
+    | anyValue c =>
+        cases c with
+        | bool => intro v hv; exact mergeTC_worlds_fixed _ _ ht hf v hv
+        | _ => intro v hv; exact absurd hv (by simp [fallsOf])
+    | complN _ | complT | desc _ | notPresent =>
+        intro v hv; exact absurd hv (by simp [fallsOf])
+
+/-- checkRepeatWhileCore preserves the falls' worlds-fixedness. -/
+theorem checkRepeatWhileCore_worlds_fixed {η : HeapCallableTy}
+    (sigs : SigTable) (r : Ty) (w : World)
+    (c : Expr) (body rest : List Instr) (entryTy : Option Ty)
+    (bodyEntry bodyInvariant : TCResult)
+    (tailEntry tailInvariant : Unit → TCResult)
+    (htail : ∀ v ∈ fallsOf (tailInvariant ()), WorldAtomsFixed η v) :
+    ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest entryTy
+      bodyEntry bodyInvariant tailEntry tailInvariant), WorldAtomsFixed η v := by
+  intro u hu
+  unfold checkRepeatWhileCore at hu
+  cases hσ : w.σ with
+  | cons t σ' => rw [hσ] at hu; exact absurd hu (by simp [fallsOf])
+  | nil =>
+    rw [hσ] at hu
+    dsimp only at hu
+    cases het : entryTy with
+    | none => rw [het] at hu; exact absurd hu (by simp [fallsOf])
+    | some t =>
+      rw [het] at hu
+      dsimp only at hu
+      by_cases htm : tmoves t [VTy.anyValue Ctor.bool] = true
+      · rw [if_pos htm] at hu
+        cases hbe : bodyEntry with
+        | reject s why => rw [hbe] at hu; exact absurd hu (by simp [fallsOf])
+        | flows fb =>
+          rw [hbe] at hu
+          dsimp only at hu
+          by_cases hneu : worldsStacksEmpty fb.falls = true
+          · rw [if_pos hneu] at hu
+            cases hty : typeOfE sigs
+                (genericJoinEnv w.η w.Γ fb.falls (instrsWrites body)) c with
+            | none => rw [hty] at hu; exact absurd hu (by simp [fallsOf])
+            | some tj =>
+              rw [hty] at hu
+              dsimp only at hu
+              by_cases htm2 : tmoves tj [VTy.anyValue Ctor.bool] = true
+              · rw [if_pos htm2] at hu
+                cases hbi : bodyInvariant with
+                | reject s why => rw [hbi] at hu; exact absurd hu (by simp [fallsOf])
+                | flows fj =>
+                  rw [hbi] at hu
+                  dsimp only at hu
+                  split at hu
+                  · -- the stability guard TRUE
+                    split at hu
+                    · -- boolOnlyTrue tj TRUE: falls = []
+                      exact absurd hu (by simp [fallsOf])
+                    · -- boolOnlyTrue tj FALSE: falseResult = tailInvariant ()
+                      rename_i _hstab _rbody fb heq
+                      by_cases hbot : boolOnlyTrue tj = true
+                      · rw [if_pos hbot] at heq hu
+                        exact absurd hu (by simp [fallsOf])
+                      · rw [if_neg hbot] at heq hu
+                        have hmem : u ∈ fallsOf (tailInvariant ()) := by
+                          rw [heq]
+                          exact hu
+                        exact htail u hmem
+                  · -- the stability guard FALSE
+                    exact absurd hu (by simp [fallsOf])
+              · rw [if_neg htm2] at hu
+                exact absurd hu (by simp [fallsOf])
+          · rw [if_neg hneu] at hu
+            exact absurd hu (by simp [fallsOf])
+      · rw [if_neg htm] at hu
+        exact absurd hu (by simp [fallsOf])
+
+/-- checkRepeatWhileAux preserves the falls' worlds-fixedness. -/
+theorem checkRepeatWhileAux_worlds_fixed {η : HeapCallableTy}
+    (sigs : SigTable) (r : Ty) (w : World)
+    (c : Expr) (body rest : List Instr)
+    (entryTy : Option Ty) (bodyEntry bodyInvariant : TCResult)
+    (tailEntry tailInvariant : Unit → TCResult)
+    (hcoreS : ∀ t : Ty, ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest
+      (some (normalizeTy w.η t)) bodyEntry bodyInvariant tailEntry tailInvariant),
+      WorldAtomsFixed η v)
+    (htail : ∀ v ∈ fallsOf (tailEntry ()), WorldAtomsFixed η v) :
+    ∀ v ∈ fallsOf (checkRepeatWhileAux sigs r w c body rest entryTy
+      bodyEntry bodyInvariant tailEntry tailInvariant), WorldAtomsFixed η v := by
+  intro u hu
+  unfold checkRepeatWhileAux at hu
+  split at hu
+  · split at hu
     · exact absurd hu (by simp [fallsOf])
-    all_goals assumption
-  case case30 =>
-    rename_i hsome ih
-    intro hfix u hu
-    rw [checkSeq, hsome] at hu
-    · sorry
-    all_goals assumption
-  case case31 =>
-    rename_i sigs r w x rest f b dec hsome ih
-    intro hfix u hu
-    rw [checkSeq, hsome] at hu
-    · sorry
-    all_goals assumption
-  case case32 =>
-    rename_i sigs r w x rest f b hdec hnone
-    intro hfix u hu
-    simp only [checkSeq, hdec, hnone, fallsOf] at hu
-    exact absurd hu (by simp)
-  case case33 =>
-    rename_i sigs r w x rest f b hdec S hsome ih
-    intro hfix u hu
-    simp only [checkSeq, hdec, hsome, fallsOf] at hu
-    sorry
-  all_goals sorry
+    · dsimp only at hu
+      split at hu
+      · -- tmoves tn [anyValue .bool] TRUE: the boolBranch fork
+        exact boolBranchTC_worlds_fixed (.kRepeatTest c body)
+          _ _ (tailEntry ()) (fun u hu => hcoreS _ u hu) htail u hu
+      · exact absurd hu (by simp [fallsOf])
+  · exact absurd hu (by simp [fallsOf])
+
+/-- checkRepeatTestAux preserves the falls' worlds-fixedness. -/
+theorem checkRepeatTestAux_worlds_fixed {η : HeapCallableTy}
+    (sigs : SigTable) (r : Ty) (w : World)
+    (c : Expr) (body rest : List Instr) (ts : Ty)
+    (bodyEntry bodyInvariant : TCResult)
+    (tailEntry tailInvariant : Unit → TCResult)
+    (hcoreN : ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest none
+      bodyEntry bodyInvariant tailEntry tailInvariant), WorldAtomsFixed η v)
+    (hcoreS : ∀ t : Ty, ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest
+      (some (normalizeTy w.η t)) bodyEntry bodyInvariant tailEntry tailInvariant),
+      WorldAtomsFixed η v)
+    (htail : ∀ v ∈ fallsOf (tailEntry ()), WorldAtomsFixed η v) :
+    ∀ v ∈ fallsOf (checkRepeatTestAux sigs r w c body rest ts
+      bodyEntry bodyInvariant tailEntry tailInvariant), WorldAtomsFixed η v := by
+  intro u hu
+  refine boolBranchTC_worlds_fixed (η := η) (.kRepeatTest c body) ts
+    (match typeOfE sigs w.Γ c with
+     | none =>
+         checkRepeatWhileCore sigs r w c body rest none
+           bodyEntry bodyInvariant tailEntry tailInvariant
+     | some t =>
+         checkRepeatWhileCore sigs r w c body rest
+           (some (normalizeTy w.η t)) bodyEntry bodyInvariant
+           tailEntry tailInvariant)
+    (tailEntry ()) ?_ htail u hu
+  cases hty : typeOfE sigs w.Γ c with
+  | none => exact hcoreN
+  | some t => exact hcoreS t
 
 theorem markThrow_falls_eta {X : HeapCallableTy} (sigs : SigTable) (ex : Expr)
     (res : TCResult) (h : ∀ v ∈ fallsOf res, v.η = X) :
@@ -10103,7 +10523,7 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     rw [checkSeq, hdec, hsome] at hv
     exact ih v hv
   case case34 =>
-    rename_i x rest dec hsome ih
+    rename_i sigs r w x rest dec hsome ih
     intro v hv
     rw [checkSeq, hsome] at hv
     exact forkTC_falls_eta (Instr.kTestVar x (Prim.pIsNormalC))
@@ -10115,12 +10535,12 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     rw [checkSeq, hdec, hnone] at hv
     exact absurd hv (by simp [fallsOf])
   case case36 =>
-    rename_i x rest hdec hsome ih
+    rename_i sigs r w x rest hdec hsome ih
     intro v hv
     rw [checkSeq, hdec, hsome] at hv
     exact ih v hv
   case case37 =>
-    rename_i x rest dec hsome ih
+    rename_i sigs r w x rest dec hsome ih
     intro v hv
     rw [checkSeq, hsome] at hv
     exact forkTC_falls_eta (Instr.kTestVar x (Prim.pIsThrowC))
@@ -10132,7 +10552,7 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     rw [checkSeq, hdec, hnone] at hv
     exact absurd hv (by simp [fallsOf])
   case case39 =>
-    rename_i r w x rest S hlook hdec ih
+    rename_i sigs r w x rest S hlook hdec ih
     intro v hv
     rw [checkSeq, hdec, hlook] at hv
     exact ih v hv
@@ -10488,6 +10908,646 @@ theorem joinBinding_shape' (η : HeapCallableTy) (Γ : TyEnv)
 
 
 
+
+/-- (local copy — LoopFuel has the same) the generalization's image is
+    normalize-fixed: genAtom never outputs an isValue, so the
+    normalize's only lifting arm is unreachable on its outputs. -/
+theorem genAtom_fixed_local (η : HeapCallableTy) : ∀ a : VTy,
+    normalizeAtom η (generalizeAtom η a) = generalizeAtom η a := by
+  intro a
+  induction a with
+  | isValue v =>
+      cases v with
+      | obj loc => simp [generalizeAtom, normalizeAtom]
+      | undefined | null | boolean _ | number _ | str _ | listV _
+      | descV _ | compl _ _ => simp [generalizeAtom, normalizeAtom]
+  | anyValue c =>
+      cases c <;> simp [generalizeAtom, normalizeAtom]
+  | desc fs => simp [generalizeAtom, normalizeAtom]
+  | complN p ih => simp [generalizeAtom, normalizeAtom, ih]
+  | complT => rfl
+  | notPresent => rfl
+
+/-- The join's bindings are atom-fixed: the cur part comes from the
+    fixed input Γ, the gen part is the generalization image (fixed),
+    notPresent is fixed. -/
+theorem loopJoinEnv_atoms_fixed (η : HeapCallableTy) (Γ : TyEnv)
+    (falls : Worlds) (xs : List «String»)
+    (hΓ : ∀ (x : «String») (t : Ty), tyLookup Γ x = some t →
+      ∀ a ∈ t, normalizeAtom η a = a) :
+    ∀ (x : «String») (t : Ty),
+      tyLookup (loopJoinEnv η Γ falls xs) x = some t →
+      ∀ a ∈ t, normalizeAtom η a = a := by
+  intro x t hlk
+  rw [loopJoinEnv_eq, tyLookup_append] at hlk
+  cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+  | none => rw [hJ] at hlk; exact hΓ x t hlk
+  | some bind =>
+      rw [hJ] at hlk
+      have hpair : (x, bind) ∈ xs.filterMap (joinBinding η Γ falls) :=
+        tyLookup_some_mem _ x bind hJ
+      have hval : bind = eraseDups (VTy.notPresent :: (tyLookup Γ x).getD []
+          ++ generalizeTy η ((falls.flatMap (fun u =>
+            match tyLookup u.Γ x with
+            | some t => [t]
+            | none => [])).flatten)) := by
+        obtain ⟨y, hy, hby⟩ := List.mem_filterMap.mp hpair
+        have hby2 : joinBinding η Γ falls y = some (x, bind) := by
+          simpa using hby
+        simp only [joinBinding] at hby2
+        injection hby2 with hbeq2
+        injection hbeq2 with hxy hbeq3
+        rw [hxy] at hbeq3
+        exact hbeq3.symm
+      rw [hval] at hlk
+      injection hlk with htl
+      intro a ha
+      rw [← htl] at ha
+      rcases (mem_eraseDups a _).mp ha with h
+      rcases List.mem_cons.mp h with rfl | h'
+      · rfl
+      · rcases List.mem_append.mp h' with h2 | h2
+        · cases hl' : tyLookup Γ x with
+          | none => rw [hl'] at h2; exact absurd h2 (by simp)
+          | some t0 =>
+              have hget : (tyLookup Γ x).getD [] = t0 := by rw [hl']; rfl
+              rw [hget] at h2
+              exact hΓ x t0 hl' a h2
+        · simp only [generalizeTy, mem_eraseDups, List.mem_map] at h2
+          obtain ⟨b, -, hab⟩ := h2
+          rw [← hab]
+          exact genAtom_fixed_local η b
+
+/-- The generic join's bindings are anyT (all class atoms, fixed). -/
+theorem genericJoinEnv_atoms_fixed (η : HeapCallableTy) (Γ : TyEnv)
+    (ws : Worlds) (xs : List «String»)
+    (hΓ : ∀ (x : «String») (t : Ty), tyLookup Γ x = some t →
+      ∀ a ∈ t, normalizeAtom η a = a) :
+    ∀ (x : «String») (t : Ty),
+      tyLookup (genericJoinEnv η Γ ws xs) x = some t →
+      ∀ a ∈ t, normalizeAtom η a = a := by
+  intro x t hlk
+  rw [genericJoinEnv, tyLookup_append] at hlk
+  cases hJ : tyLookup (xs.map fun x' => (x', genericJoinBinding η Γ ws xs x')) x with
+  | none => rw [hJ] at hlk; exact hΓ x t hlk
+  | some bind =>
+      rw [hJ] at hlk
+      have hval : bind = anyT := by
+        have hpair : (x, bind) ∈ xs.map fun x' => (x', genericJoinBinding η Γ ws xs x') :=
+          tyLookup_some_mem _ x bind hJ
+        simp only [List.mem_map] at hpair
+        obtain ⟨x', hx', hbx⟩ := hpair
+        injection hbx with hnxeq hbeq
+        have : genericJoinBinding η Γ ws xs x = anyT := rfl
+        exact this ▸ hbeq.symm ▸ rfl
+      rw [hval] at hlk
+      injection hlk with htl
+      intro a ha
+      rw [← htl] at ha
+      simp only [anyT, anyOf, List.mem_map] at ha
+      obtain ⟨c, -, rfl⟩ := ha
+      rfl
+
+set_option maxHeartbeats 4000000 in
+theorem checkSeq_worlds_fixed (sigs : SigTable) (r : Ty) (w : World)
+    (seq : List Instr) :
+    WorldAtomsFixed w.η w →
+    ∀ u ∈ fallsOf (checkSeq sigs r w seq), WorldAtomsFixed w.η u := by
+  induction sigs, r, w, seq using checkSeq.induct
+  case motive2 => rename_i sigs r w writes body rest site fuel; exact
+    (WorldAtomsFixed w.η w →
+      ∀ u ∈ fallsOf (checkLoopIter sigs r w writes body rest site fuel),
+        WorldAtomsFixed w.η u : Prop)
+  case motive3 => rename_i sigs r w x body rest elems; exact
+    (WorldAtomsFixed w.η w →
+      ∀ u ∈ fallsOf (checkForList sigs r w x body rest elems),
+        WorldAtomsFixed w.η u : Prop)
+  case case1 =>
+    intro hfix u hu
+    simp only [checkSeq, fallsOf] at hu
+    rcases List.mem_cons.mp hu with rfl | hmem
+    · exact hfix
+    · exact absurd hmem (by simp)
+  case case2 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro hfix u hu
+    simp only [checkSeq, hσ, htm, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case3 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro hfix u hu
+    simp only [checkSeq, hσ, htm, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case4 =>
+    rename_i sigs r w tail hσ
+    intro hfix u hu
+    simp only [checkSeq, hσ, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case5 =>
+    rename_i sigs r w t e rest hσ
+    intro hfix u hu
+    simp only [checkSeq, hσ, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case9 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case10 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case11 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case12 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case13 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case14 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case15 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case16 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case17 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case18 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case19 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case20 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case21 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case22 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case23 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case24 =>
+    rename_i ih
+    intro hfix u hu
+    rw [checkSeq] at hu
+    exact ih hfix u hu
+  case case6 =>
+    rename_i sigs r w t e rest ts σ' hσ ih2 ih1
+    intro hfix u hu
+    simp only [checkSeq, hσ, fallsOf] at hu
+    -- the verdict fold: the booleans take the branches (ih1/ih2);
+    -- any-bool merges both; the other atoms reject vacuously.
+    have hfix' : WorldAtomsFixed w.η { w with σ := σ' } :=
+      worlds_fixed_tail hfix hσ
+    refine foldl_mergeTC_worlds_fixed ts
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) =>
+            checkSeq sigs r { w with σ := σ' } (t ++ rest)
+        | .isValue (.boolean Bool.false) =>
+            checkSeq sigs r { w with σ := σ' } (e ++ rest)
+        | .anyValue .bool =>
+            mergeTC (checkSeq sigs r { w with σ := σ' } (t ++ rest))
+              (checkSeq sigs r { w with σ := σ' } (e ++ rest))
+        | _ => .reject (.kIte t e) "kIte: verdict is not boolean") vacOk ?_ ?_ u hu
+    · intro v hv; exact absurd hv (by simp [fallsOf, vacOk])
+    · intro a ha
+      cases a with
+      | isValue bv =>
+          cases bv with
+          | boolean b =>
+              cases b with
+              | true => exact ih2 hfix'
+              | false => exact ih1 hfix'
+          | undefined | null | listV _ | number _ | str _ | obj _
+          | descV _ | compl _ _ =>
+              intro v hv; exact absurd hv (by simp [fallsOf])
+      | anyValue c =>
+          cases c with
+          | bool =>
+              intro v hv
+              exact mergeTC_worlds_fixed _ _ (ih2 hfix') (ih1 hfix') v hv
+          | _ => intro v hv; exact absurd hv (by simp [fallsOf])
+      | complN _ | complT | desc _ | notPresent =>
+          intro v hv; exact absurd hv (by simp [fallsOf])
+  case case25 =>
+    rename_i hguard ih
+    intro hfix u hu
+    rw [checkSeq, if_pos hguard] at hu
+    exact ih hfix u hu
+  case case26 =>
+    rename_i hnot hnone
+    intro hfix u hu
+    rw [checkSeq, if_neg hnot, hnone] at hu
+    exact absurd hu (by simp [fallsOf])
+  case case29 =>
+    rename_i hnone
+    intro hfix u hu
+    rw [checkSeq, hnone] at hu
+    · exact absurd hu (by simp [fallsOf])
+    all_goals assumption
+  case case30 =>
+    rename_i sigs r w ex rest n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 S hsome ih
+    intro hfix u hu
+    rw [checkSeq, hsome] at hu
+    · exact markThrow_worlds_fixed _ _ _
+        (ih (worlds_fixed_push hfix (normalizeTy_atoms_fixed w.η S))) u hu
+    all_goals assumption
+  case case31 =>
+    rename_i sigs r w x rest f b dec hsome ih
+    intro hfix u hu
+    rw [checkSeq, hsome] at hu
+    · exact fork_worlds_fixed (Instr.kTestVar x (Prim.pPred f b))
+        (splitP1Und x b dec w) (fun u' => checkSeq sigs r u' rest)
+        (fun u' hu' v hv =>
+          (splitP1Und_worlds_eta x b dec w u' hu') ▸
+            ih u' (splitP1Und_worlds_fixed x b dec w hfix u' hu') v hv) u hu
+    all_goals assumption
+  case case32 =>
+    rename_i sigs r w x rest f b hdec hnone
+    intro hfix u hu
+    simp only [checkSeq, hdec, hnone, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case33 =>
+    rename_i sigs r w x rest f b hdec S hsome ih
+    intro hfix u hu
+    simp only [checkSeq, hdec, hsome, fallsOf] at hu
+    exact ih (worlds_fixed_push hfix
+      (fun a ha => by rcases List.mem_singleton.mp ha with rfl; rfl)) u hu
+  case case7 =>
+    rename_i sigs r w x rest hnone ih
+    intro hfix u hu
+    simp only [checkSeq, hnone, fallsOf] at hu
+    exact ih (worlds_fixed_push hfix
+      (fun a ha => by rcases List.mem_singleton.mp ha with rfl; rfl)) u hu
+  case case8 =>
+    rename_i sigs r w x rest S hsome ih
+    intro hfix u hu
+    simp only [checkSeq, fallsOf, hsome] at hu
+    exact fork_worlds_fixed (Instr.kEval (Expr.varNotPresent x))
+      (split1 x [VTy.notPresent] w) (fun u' => checkSeq sigs r u' rest)
+      (fun u' hu' v hv =>
+        (split1_worlds_eta x [VTy.notPresent] w u' hu') ▸
+          ih u' (split1_worlds_fixed x [VTy.notPresent] w
+            (by intro a ha; rcases List.mem_singleton.mp ha with rfl; rfl) hfix u' hu') v hv) u hu
+  case case27 =>
+    rename_i sigs r w b f x rest hnot S hsome ih
+    intro hfix u hu
+    rw [checkSeq, if_neg hnot, hsome] at hu
+    dsimp only at hu
+    exact markThrow_worlds_fixed sigs
+      (Expr.isBoolVal b (Expr.call f [Expr.nv x])) _
+      (ih (worlds_fixed_push hfix (normalizeTy_atoms_fixed w.η S))) u hu
+  case case28 =>
+    rename_i sigs r w c body rest ih4 ih3 ih2 ih1
+    intro hfix u hu
+    have hfixGJ : WorldAtomsFixed w.η
+        { η := w.η, Γ := genericJoinEnv w.η w.Γ
+            (match checkSeq sigs r w body with
+             | TCResult.flows fb => fb.falls | TCResult.reject _ _ => [])
+            (instrsWrites body), σ := w.σ } :=
+      ⟨genericJoinEnv_atoms_fixed w.η w.Γ
+        (match checkSeq sigs r w body with
+         | TCResult.flows fb => fb.falls | TCResult.reject _ _ => [])
+        (instrsWrites body) hfix.1, hfix.2⟩
+    have htail : ∀ (v : World), v ∈ fallsOf (checkSeq sigs r
+        { η := w.η, Γ := genericJoinEnv w.η w.Γ (match checkSeq sigs r w body with
+          | TCResult.flows fb => fb.falls | TCResult.reject _ _ => []) (instrsWrites body),
+          σ := w.σ } rest) → WorldAtomsFixed w.η v :=
+      fun v hv => ih1 hfixGJ v hv
+    rw [checkSeq] at hu
+    refine markThrow_worlds_fixed sigs c _ ?_ u hu
+    exact checkRepeatWhileAux_worlds_fixed (η := w.η) sigs r w c body rest _ _ _ _ _
+      (fun t => checkRepeatWhileCore_worlds_fixed (η := w.η) sigs r w c body rest
+        (some (normalizeTy w.η t)) _ _ _ _ htail) (ih2 hfix)
+  case case34 =>
+    rename_i sigs r w x rest dec hsome ih
+    intro hfix u hu
+    rw [checkSeq, hsome] at hu
+    exact fork_worlds_fixed (Instr.kTestVar x (Prim.pIsNormalC))
+      (splitP1 x dec w) (fun u' => checkSeq sigs r u' rest)
+      (fun u' hu' v hv =>
+        (splitP1_worlds_eta x dec w u' hu') ▸
+          ih u' (splitP1_worlds_fixed x dec w hfix u' hu') v hv) u hu
+  case case35 =>
+    rename_i x rest hdec hnone
+    intro hfix u hu
+    rw [checkSeq, hdec, hnone] at hu
+    exact absurd hu (by simp [fallsOf])
+  case case36 =>
+    rename_i sigs r w x rest hdec hsome ih
+    intro hfix u hu
+    rw [checkSeq, hdec, hsome] at hu
+    exact ih (worlds_fixed_push hfix
+      (fun a ha => by rcases List.mem_singleton.mp ha with rfl; rfl)) u hu
+  case case37 =>
+    rename_i sigs r w x rest dec hsome ih
+    intro hfix u hu
+    rw [checkSeq, hsome] at hu
+    exact fork_worlds_fixed (Instr.kTestVar x (Prim.pIsThrowC))
+      (splitP1 x dec w) (fun u' => checkSeq sigs r u' rest)
+      (fun u' hu' v hv =>
+        (splitP1_worlds_eta x dec w u' hu') ▸
+          ih u' (splitP1_worlds_fixed x dec w hfix u' hu') v hv) u hu
+  case case38 =>
+    rename_i x rest hdec hnone
+    intro hfix u hu
+    rw [checkSeq, hdec, hnone] at hu
+    exact absurd hu (by simp [fallsOf])
+  case case39 =>
+    rename_i sigs r w x rest S hlook hdec ih
+    intro hfix u hu
+    rw [checkSeq, hdec, hlook] at hu
+    exact ih (worlds_fixed_push hfix
+      (fun a ha => by rcases List.mem_singleton.mp ha with rfl; rfl)) u hu
+  case case40 =>
+    rename_i sigs r w x p rest ps htest hpred hnormal hthrow ih
+    intro hfix u hu
+    rw [checkSeq, htest] at hu
+    · exact fork_worlds_fixed (Instr.kTestVar x p)
+        (split1 x ps w) (fun u' => checkSeq sigs r u' rest)
+        (fun u' hu' v hv =>
+          (split1_worlds_eta x ps w u' hu') ▸
+            ih u' (split1_worlds_fixed x ps w
+              (testTypeP_atoms_fixed w.η p htest) hfix u' hu') v hv) u hu
+    all_goals assumption
+  case case41 =>
+    rename_i sigs r w x p rest htest hlook hpred hnormal hthrow
+    intro hfix u hu
+    rw [checkSeq, htest, hlook] at hu
+    · exact absurd hu (by simp [fallsOf])
+    all_goals assumption
+  case case42 =>
+    rename_i sigs r w x p rest htest S hlook hpred hnormal hthrow ih
+    intro hfix u hu
+    rw [checkSeq, htest, hlook] at hu
+    · exact ih (worlds_fixed_push hfix
+        (fun a ha => by rcases List.mem_singleton.mp ha with rfl; rfl)) u hu
+    all_goals assumption
+  case case43 =>
+    rename_i sigs r w c body rest hpop
+    intro hfix u hu
+    simp only [checkSeq, hpop, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case44 =>
+    rename_i sigs r w c body rest hpop hnil
+    intro hfix u hu
+    rw [checkSeq, hpop, hnil] at hu
+    exact absurd hu (by simp [fallsOf])
+  case case45 =>
+    rename_i sigs r w c body rest hpop ts σ' hσ _ _ _ _ ihr0 ihrjoin
+    intro hfix u hu
+    have hfix0 : WorldAtomsFixed w.η { w with σ := σ' } := worlds_fixed_tail hfix hσ
+    have hfixGJ : WorldAtomsFixed w.η
+        { { w with σ := σ' } with Γ := (genericJoinEnv w.η w.Γ
+          (match checkSeq sigs r { w with σ := σ' } body with
+           | .flows fb => fb.falls
+           | .reject _ _ => []) (instrsWrites body)) } :=
+      ⟨genericJoinEnv_atoms_fixed w.η w.Γ _ _ hfix.1, hfix0.2⟩
+    rw [checkSeq, hpop, hσ] at hu
+    dsimp only at hu
+    refine checkRepeatTestAux_worlds_fixed (η := w.η) sigs r
+      { w with σ := σ' } c body rest ts
+      (checkSeq sigs r { w with σ := σ' } body)
+      (checkSeq sigs r
+        ({ { w with σ := σ' } with Γ := (genericJoinEnv w.η w.Γ
+          (match checkSeq sigs r { w with σ := σ' } body with
+           | .flows fb => fb.falls
+           | .reject _ _ => []) (instrsWrites body)) } : World)
+        body)
+      (fun _ => checkSeq sigs r { w with σ := σ' } rest)
+      (fun _ => checkSeq sigs r
+        ({ { w with σ := σ' } with Γ := (genericJoinEnv w.η w.Γ
+          (match checkSeq sigs r { w with σ := σ' } body with
+           | .flows fb => fb.falls
+           | .reject _ _ => []) (instrsWrites body)) } : World)
+        rest) ?_ ?_ ?_ u hu
+    · intro v hv2
+      exact checkRepeatWhileCore_worlds_fixed (η := w.η) sigs r
+        { w with σ := σ' } c body rest none _ _ _ _
+        (fun v hv => ihrjoin hfixGJ v hv) v hv2
+    · intro t v hv2
+      exact checkRepeatWhileCore_worlds_fixed (η := w.η) sigs r
+        { w with σ := σ' } c body rest (some (normalizeTy w.η t)) _ _ _ _
+        (fun v hv => ihrjoin hfixGJ v hv) v hv2
+    · intro v hv2
+      exact ihr0 hfix0 v hv2
+  case case46 =>
+    rename_i sigs r w c body rest hpop
+    intro hfix u hu
+    simp only [checkSeq, hpop, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case47 =>
+    rename_i sigs r w x body rest hpop
+    intro hfix u hu
+    simp only [checkSeq, hpop, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case48 =>
+    rename_i sigs r w x body rest hpop ts σ' hσ w₀ ih3 ih2 ih1
+    intro hfix u hu
+    have hfix0 : WorldAtomsFixed w.η { w with σ := [] } := ⟨hfix.1, by simp⟩
+    have hfixAny : WorldAtomsFixed w.η
+        { w with σ := [], Γ := (x, anyT) :: w.Γ } :=
+      worlds_fixed_bind (η := w.η) hfix0
+        (fun a ha => by
+            simp only [anyT, anyOf, List.mem_map] at ha
+            obtain ⟨c, -, rfl⟩ := ha
+            rfl)
+    rw [checkSeq, hpop] at hu
+    dsimp only at hu
+    rw [hσ] at hu
+    dsimp only at hu
+    refine foldl_mergeTC_worlds_fixed ts _ vacOk ?_ ?_ u hu
+    · exact fun v' hv' => absurd hv' (by simp [fallsOf, vacOk])
+    · intro a ha v2 hv2
+      cases a with
+      | isValue vv =>
+          cases vv with
+          | listV vs => exact ih3 vs hfix0 v2 hv2
+          | undefined | null | boolean _ | number _ | str _ | obj _
+          | descV _ | compl _ _ => exact absurd hv2 (by simp [fallsOf])
+      | anyValue cc =>
+          cases cc with
+          | list => exact mergeTC_worlds_fixed _ _ (ih2 hfix0) (ih1 hfixAny) v2 hv2
+          | undef | null | bool | num | str | obj _ | desc =>
+              exact absurd hv2 (by simp [fallsOf])
+      | complN _ | complT | desc _ | notPresent => exact absurd hv2 (by simp [fallsOf])
+  case case49 =>
+    rename_i hpop hnil
+    intro hfix u hu
+    rw [checkSeq, hpop, hnil] at hu
+    exact absurd hu (by simp [fallsOf])
+  case case50 =>
+    rename_i sigs r w x body rest hpop
+    intro hfix u hu
+    simp only [checkSeq, hpop, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case51 =>
+    rename_i sigs r w x elems body rest ih
+    intro hfix u hu
+    simp only [checkSeq, fallsOf] at hu
+    exact ih hfix u hu
+  case case52 =>
+    rename_i sigs r w rest hσ
+    intro hfix u hu
+    simp only [checkSeq, hσ, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case53 =>
+    rename_i sigs r w rest ts σ' hσ ih1
+    intro hfix u hu
+    have hfix0 : WorldAtomsFixed w.η { w with σ := σ' } := worlds_fixed_tail hfix hσ
+    rw [checkSeq, hσ] at hu
+    dsimp only at hu
+    refine foldl_mergeTC_worlds_fixed ts
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) => checkSeq sigs r { w with σ := σ' } rest
+        | .isValue (.boolean Bool.false) | .anyValue .bool =>
+            markDebt "assert obligation not discharged"
+              (checkSeq sigs r { w with σ := σ' } rest)
+        | _ => .reject .kAssert "assert: verdict is not boolean") vacOk ?_ ?_ u hu
+    · exact fun v' hv' => absurd hv' (by simp [fallsOf, vacOk])
+    · intro a ha v2 hv2
+      cases a with
+      | isValue vv =>
+          cases vv with
+          | boolean b =>
+              cases b with
+              | true => exact ih1 hfix0 v2 hv2
+              | false => exact markDebt_worlds_fixed _ _ (ih1 hfix0) v2 hv2
+          | undefined | null | number _ | str _ | obj _
+          | descV _ | compl _ _ | listV _ => exact absurd hv2 (by simp [fallsOf])
+      | anyValue cc =>
+          cases cc with
+          | bool => exact markDebt_worlds_fixed _ _ (ih1 hfix0) v2 hv2
+          | undef | null | num | str | obj _ | desc | list =>
+              exact absurd hv2 (by simp [fallsOf])
+      | complN _ | complT | desc _ | notPresent => exact absurd hv2 (by simp [fallsOf])
+  case case54 =>
+    rename_i sigs r w i rest hstep
+    intro hfix u hu
+    simp only [checkSeq, hstep, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case55 =>
+    rename_i sigs r w i rest d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 d14 d15 d16
+      d17 d18 d19 d20 d21 d22 d23 d24 d25 d26 d27 ws hstep ih1
+    intro hfix u hu
+    rw [checkSeq, hstep] at hu
+    · -- OPEN (the sigs-fixedness question): the step1 catch-all's
+      -- pushes include the kCall's complTy retj (the SIG TABLE's
+      -- declared payloads, NOT normalizeTy'd) — the fixedness of
+      -- those pushes needs the sig table's atoms fixed (a statement
+      -- hypothesis or a checker normalization). See the report.
+      sorry
+    all_goals assumption
+  case case56 =>
+    intro hfix u hu
+    simp only [checkLoopIter, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case57 =>
+    rename_i sigs r w writes body rest site fuel s why hbody ih
+    intro hfix u hu
+    simp only [checkLoopIter, hbody, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case58 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
+      fr hrest ih2 ih1
+    intro hfix u hu
+    have hfixJ : WorldAtomsFixed w.η
+        { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } :=
+      ⟨loopJoinEnv_atoms_fixed w.η w.Γ fb.falls writes hfix.1, hfix.2⟩
+    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
+      hstable
+    have hr : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest
+        = TCResult.flows fr := hrest
+    simp only [checkLoopIter, hbody, hstacks, hst, hr, ite_true, fallsOf] at hu
+    exact ih1 hfixJ u (by rw [hrest]; exact hu)
+  case case59 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable hrest ih2 ih1
+    intro hfix u hu
+    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true := hstable
+    simp only [checkLoopIter, hbody, hstacks, hst] at hu
+    cases hr : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
+    | flows fr => exact absurd hr (hrest fr)
+    | reject s why => exact absurd hu (by simp [fallsOf, hr])
+  case case60 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot ih2 ih1
+    intro hfix u hu
+    have hfixJ : WorldAtomsFixed w.η
+        { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } :=
+      ⟨loopJoinEnv_atoms_fixed w.η w.Γ fb.falls writes hfix.1, hfix.2⟩
+    have hnot' : ¬(envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
+        = true) := hnot
+    simp only [checkLoopIter, hbody, hstacks, if_neg hnot', fallsOf] at hu
+    exact ih1 hfixJ u hu
+  case case61 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hneu ih
+    intro hfix u hu
+    simp only [checkLoopIter, hbody, if_neg hneu, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case62 =>
+    rename_i sigs r w x body rest ih
+    intro hfix u hu
+    simp only [checkForList, fallsOf] at hu
+    exact ih hfix u hu
+  case case63 =>
+    rename_i sigs r w x body rest v0 vs' site why hblock ih
+    intro hfix u hu
+    simp only [checkForList, hblock, fallsOf] at hu
+    exact absurd hu (by simp)
+  case case64 =>
+    rename_i sigs r w x body rest v0 vs' fb hblock ih2 ih1
+    intro hfix u hu
+    simp only [checkForList, hblock] at hu
+    refine foldl_mergeTC_worlds_fixed fb.falls
+      (fun u => checkForList sigs r u x body rest vs') noFlows ?_ ?_ u hu
+    · exact fun v' hv' => absurd hv' (by simp [fallsOf, noFlows])
+    · intro u2 hu2 v2 hv2
+      have hueta : u2.η = w.η :=
+        checkSeq_falls_eta sigs r w (.kEval (.const v0) :: .kSet x :: body) u2
+          (by rw [hblock]; exact hu2)
+      have hfixU : WorldAtomsFixed u2.η u2 :=
+        hueta.symm ▸ ih2 hfix u2 (by rw [hblock]; exact hu2)
+      exact hueta ▸ ih1 u2 hfixU v2 hv2
 
 /-- Every pair produced by joinBinding carries its input name. -/
 theorem joinBinding_name (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds) :
@@ -12120,7 +13180,7 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     rw [← h1]
     simp [ifuel, sfuel]
   case case39 =>
-    rename_i r w x rest S hlook hdec ih
+    rename_i sigs r w x rest S hlook hdec ih
     intro s why h
     rw [checkSeq, hlook, hdec] at h
     dsimp only at h
