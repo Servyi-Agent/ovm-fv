@@ -165,7 +165,6 @@ def framesOk (sigs : SigTable) (η : HeapCallableTy)
     (fs : List Fr) : Prop :=
   framesOkFrom η sigs none fs
 
-
 -- Object references reachable from a value (completions carry
 -- payloads; descriptors and lists carry values).
 mutual
@@ -883,8 +882,6 @@ theorem envLe_of_lookup_eq (Γ' Γ : TyEnv)
     rw [← h x] at hl
     exact ⟨t, mem_opt_of_eq hl, hne, tmoves_refl t⟩
 
-
-
 theorem tyCov_refl (η : HeapCallableTy) (t : Ty) : tyCov η t t := by
   intro a ha
   exact ⟨a, ha, atomCov_refl η a⟩
@@ -1260,7 +1257,6 @@ theorem envLe_lookup_cov {Γ' Γ : TyEnv} (h : envLe Γ' Γ) {x : «String»}
   obtain ⟨t', ht', -, hle⟩ := hne3 x t ht hne
   exact ⟨t', ht', hle⟩
 
-
 /- ## Proof layer IX: covariance of the expression summary -/
 
 def slotsLe : List Ty → List Ty → Prop
@@ -1452,7 +1448,6 @@ theorem payloadOf_cov {t' t : Ty} (h : slotLe t' t) {ps : Ty}
   · intro _
     exact payloadsOf_ne hne' hpure'
 
-
 /-- Whole-slot lookup covariance: existence + cover + no refined bottom. -/
 theorem envLe_lookup_cov_full {Γ' Γ : TyEnv} (h : envLe Γ' Γ) {x : «String»}
     {t : Ty} (ht : tyLookup Γ x = some t) :
@@ -1630,7 +1625,6 @@ theorem removeTy_noBool {S T : Ty}
       rw [show List.flatMap (fun a => removeAtom a T) rest = removeTy rest T from rfl, ih]
       rw [List.filter_cons_of_pos (by simp [h])]
       rfl
-
 
 theorem removeTy_nil_imp {t T : Ty}
     (hnb : ∀ b ∈ T, (match b with
@@ -2207,7 +2201,6 @@ theorem bareOf_tyCov {η : HeapCallableTy} {t' t : Ty}
   obtain ⟨a, ha, hac⟩ := hcov a' ha'
   exact ⟨.complN a, by simp [ha], atomCov_complN_of hac⟩
 
-
 theorem payloadOf_eq' {t ps : Ty} (hp : payloadOf t = some ps) :
     ps = payloadsOf t ∧ t ≠ [] := by
   have hpure := payloadOf_pure t ps hp
@@ -2240,7 +2233,6 @@ theorem leTy_cov : ∀ {ts' ts ps : List Ty}, slotsLe ts' ts →
               simp only [leTy] at hle ⊢
               obtain ⟨hp1, hp2⟩ := (Bool.and_eq_true _ _) |>.mp hle
               exact (Bool.and_eq_true _ _) |>.mpr ⟨tmoves_trans hslot.1 hp1, ih hs1 hp2⟩
-
 
 /-- A boolean singleton is covered by the bool class. -/
 theorem atomCov_boolSing_class {η : HeapCallableTy} {b : Bool} :
@@ -3071,8 +3063,6 @@ theorem typeOfE_cov (sigs : SigTable) (Γ' Γ : TyEnv) {η : HeapCallableTy} :
       rw [if_neg hnone] at ht
       exact absurd ht (by simp)
 
-
-
 /- ## Proof layer X: covariance of one machine step -/
 
 theorem stackLe_take : ∀ {σ' σ : List Ty} (n : Nat),
@@ -3337,7 +3327,6 @@ theorem popAObj_cov {t' t : Ty} {σ' σ : List Ty}
           rw [main Bool.false h2]
           rfl
 
-
 theorem popTyN_cov (n : Nat) : ∀ (T : Ty) {σ' σ σ0 : List Ty},
     stackLe σ' σ → popTyN n T σ = some σ0 →
     ∃ σ0', popTyN n T σ' = some σ0' ∧ stackLe σ0' σ0 := by
@@ -3562,7 +3551,6 @@ theorem unwrapSlot_cov {t' t : Ty} (h : slotLe t' t) {ps : Ty}
     have hne' : t' ≠ [] := h.2 hne
     exact payloadsOf_ne hne' hpure'
 
-
 /- ## Proof layer XI: meet/remove/completion-kind covariance (the
     split sites' lattice behavior). The atom-cover (∀∃) interface:
     refined split outputs are covered by coarse split outputs. -/
@@ -3572,7 +3560,6 @@ theorem tyLe_of_atom_cov {t' t : Ty}
   unfold tyLe tmoves
   simp only [List.all_eq_true, List.any_eq_true]
   exact h
-
 
 /-- The three stubborn meetAtom combos, as standalone lemmas in
     ORIGINAL form (for exact-wiring into the grid). -/
@@ -4054,8 +4041,6 @@ theorem frameOk_none_intro {sigs : SigTable} {η : HeapCallableTy} {f : Fr}
     (h : frameChecks sigs η f) : frameOk sigs η none f :=
   ⟨Or.inl rfl, h⟩
 
-
-
 /- ## Proof layer II: the abstraction commutes with machine pushes -/
 
 theorem mapM_singleton {α β : Type} {f : α → Option β} (a : α) :
@@ -4090,8 +4075,6 @@ theorem checkSeq_kEval_const {sigs : SigTable} {r : Ty} {W : World} {v : JSValue
   | compl _ _ =>
       simp only [checkSeq, typeOfE, typeOfV, List.map, normalizeAtom,
         normalizeTy, markThrow_const, List.cons_append, List.nil_append]
-
-
 
 /-- kEval of a nat literal: push the singleton number. -/
 theorem checkSeq_kEval_nat {sigs : SigTable} {r : Ty} {W : World} {n : Nat}
@@ -4145,9 +4128,7 @@ theorem checkSeq_kSet {sigs : SigTable} {r : Ty} {W : World} {x : «String»}
       = checkSeq sigs r { W with Γ := (x, ts) :: W.Γ, σ := σ'} rest := by
   simp only [checkSeq, step1, hσ, List.foldl, mergeTC_noFlows, forkTC_cons]
 
-
 /- ## Proof layer V: the exact-match sr arms (head frame, above = none) -/
-
 
 theorem lookup_mem {x : «String»} {v : JSValue} {env : Env}
     (h : lookup env x = some v) : (x, v) ∈ env := by
@@ -4356,7 +4337,6 @@ theorem bareSlot_tyCov {η : HeapCallableTy} {t' t : Ty}
   obtain ⟨a', ha', rfl⟩ := hbm
   obtain ⟨a, ha, hac⟩ := hcov a' ha'
   exact ⟨.complN a, by simp [ha], atomCov_complN_of hac⟩
-
 
 theorem normalizeTy_slotLe {η : HeapCallableTy} {t' t : Ty}
     (hslot : slotLe t' t) (hcov : tyCov η t' t) :
@@ -5789,7 +5769,6 @@ theorem mem_locsList_of_flatMap : ∀ (vs : List JSValue) (l : Nat),
       · simp only [locsList]
         exact List.mem_append.mpr (Or.inr (ih l (List.mem_flatMap.mpr ⟨v', hv'', hl⟩)))
 
-
 theorem heapOk_drop_eval {heap : Heap} {nl : Nat} {i : Instr} {stmts : List Instr}
     {env : Env} {w : JSValue} {eval : List JSValue} {ret : «String»} {fs : List Fr}
     (h : heapOk heap nl (⟨i :: stmts, env, w :: eval, ret⟩ :: fs)) :
@@ -5926,7 +5905,6 @@ theorem heapOk_framesWf_push_nolocs {heap : Heap} {nl : Nat} {i : Instr}
     heapOk heap nl (⟨stmts, env, v :: eval, ret⟩ :: fs)
       ∧ framesWf heap nl (⟨stmts, env, v :: eval, ret⟩ :: fs) :=
   heapOk_framesWf_push (fun l hl => absurd hl (by rw [hvl]; simp)) hheap hwf
-
 
 theorem heapSet_get_ne {heap : Heap} {nl : Nat} {o : JsObj} {l : Nat}
     (hne : l ≠ nl) : heapSet heap nl o l = heap l := by
@@ -8237,8 +8215,6 @@ theorem checkRepeatWhileCore_specLe {sigs : SigTable} {r : Ty}
                                                   simp_all [checkRepeatWhileCore]
                                                   exact specLe_flows_intro htcov
 
-
-
 /-- checkForCore is worldLe-covariant in its parameters (mirrors
     checkRepeatWhileCore_specLe): the refined entry's falls join to a
     refinement of the coarse join, and every gate transfers. -/
@@ -8539,7 +8515,6 @@ theorem checkSeq_kRepeatTest_specLe {sigs : SigTable} {r : Ty}
           simp only [checkSeq, hstack, hpop]
           exact trivial
 
-
 theorem checkSeq_kRepeatTest_pop_specLe {sigs : SigTable} {r : Ty}
     {w w0 : World} {c : Expr} {body rest : List Instr}
     (hsc : sigParamsClosed sigs)
@@ -8588,8 +8563,6 @@ theorem checkSeq_kRepeatTest_pop_specLe {sigs : SigTable} {r : Ty}
       subst hw0
       exact checkSeq_kRepeatTest_specLe hsc hstack
         hbodyEntry hbodyInvariant hrestEntry hrestInvariant w' h
-
-
 
 def etaSwap (η' : HeapCallableTy) (w : World) : World := { w with η := η' }
 
@@ -8851,7 +8824,6 @@ theorem step1_eta (sigs : SigTable) (i : Instr) (η' : HeapCallableTy) (w : Worl
   | kTestVar x p | kRet | kIte t e | kAssert | kRepeatWhile c body
   | kRepeatTest c body | kForStart x body | kForBody x vs body =>
       simp [step1, etaSwap, Option.map]
-
 
 /-- The fall worlds of a verdict. -/
 def fallsOf : TCResult → Worlds
@@ -9501,7 +9473,6 @@ theorem step1_congr {sigs : SigTable} {i : Instr} {w1 w2 : World}
       simp only [step1]
       exact ⟨⟨hη, hσ, hΓ⟩, True.intro⟩
 
-
 /-- The step1-congruence bridge: both steps answer with lists, and
     the lists are fallsCongruent. -/
 theorem fallsCongr_of_step1_congr {sigs : SigTable} {i : Instr} {w1 w2 : World}
@@ -9594,7 +9565,6 @@ theorem fork_worlds_fixed {η : HeapCallableTy} (site : Instr)
       exact foldl_mergeTC_worlds_fixed (u :: ws') (fun u' => k u') noFlows
         (by intro v hv; exact absurd hv (by simp [fallsOf, noFlows]))
         h v hv
-
 
 /-- The normalizeTy'd slots are atom-fixed (each output atom is its
     own normalization). -/
@@ -10826,8 +10796,6 @@ theorem tyLookup_append (Γ1 Γ2 : TyEnv) (x : «String») :
           simp only [tyLookup, h, List.cons_append]
           exact ih
 
-
-
 /-! # The join-monotonicity stack (relocated from LoopFuel).
 The join covariance lemmas are SR-level material (they relate
 the worldLe/envLe/envCov of the joined worlds); the
@@ -10872,7 +10840,6 @@ theorem loopJoinEnv_eq (η : HeapCallableTy) (Γ : TyEnv) (falls : Worlds)
     loopJoinEnv η Γ falls xs
       = xs.filterMap (joinBinding η Γ falls) ++ Γ := rfl
 
-
 /-- Every joined pair's binding is eraseDups (cur ++ gen). -/
 theorem joinBinding_shape (η : HeapCallableTy) (Γ : TyEnv)
     (falls : Worlds) :
@@ -10905,9 +10872,6 @@ theorem joinBinding_shape' (η : HeapCallableTy) (Γ : TyEnv)
             | none => []) falls).flatten))) := by
   intro xs x binding hb
   exact joinBinding_shape η Γ falls xs (x, binding) hb
-
-
-
 
 /-- (local copy — LoopFuel has the same) the generalization's image is
     normalize-fixed: genAtom never outputs an isValue, so the
@@ -12976,7 +12940,6 @@ theorem loopJoinEnv_envLeR {η : HeapCallableTy} {Γ' Γ : TyEnv}
     loopJoinEnv_envLe_le (Γ' := Γ') (Γ := Γ)
       (falls' := falls') (falls := falls) (xs := xs) hcovΓ hcov x t' ht' 
 
-
 /-- The join's full relaxed worldLe: the per-round step as a world
     relation (needs the falls' coverage at the worldLe level).
     NOTE: the statement is now PROVEN, with the eta mismatch fixed
@@ -13001,7 +12964,6 @@ theorem loopJoin_worldLeR {η : HeapCallableTy} {w' w : World}
         (loopJoinEnv η w.Γ falls xs)
     rw [hη]
     exact loopJoinEnv_envCov (Γ' := w'.Γ) (Γ := w.Γ) (hη ▸ hcovΓ) hcov
-
 
 /-! ## The fuel sufficiency (the user's finiteness argument).
 
@@ -14204,12 +14166,1517 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
       exact ih1 u' s why hJu'
 
 set_option maxHeartbeats 4000000 in
+/-! ## THE FUEL-DOMINATION LAYER (the relaxed motive's two mixed
+cases). The strict loop motive is FALSE at universal fuel (see
+StrictMotiveCounterexample): the motive2 of checkSeq_specialize
+must be the RELAXED specLeR (the reject escape). The two mixed
+cases of the loop arms then need exactly the dominations below —
+proven by fuel-induction with the join-monotonicity stack. -/
+
+/-- envLe transfers across a lookup-congruent RIGHT environment
+    (every component reads tyLookup only). -/
+theorem envLe_lookupCongr {Γ1 Γ2 Γ3 : TyEnv}
+    (h : ∀ (x : «String»), tyLookup Γ2 x = tyLookup Γ3 x)
+    (hle : envLe Γ1 Γ2) : envLe Γ1 Γ3 := by
+  obtain ⟨h1, h2, h3⟩ := hle
+  refine ⟨fun x => ?_, fun x t' ht' => ?_, fun x t ht hne => ?_⟩
+  · rw [← h x]; exact h1 x
+  · rw [← h x]; exact h2 x t' ht'
+  · rw [← h x] at ht
+    exact h3 x t ht hne
+
+/-- envCov transfers across a lookup-congruent RIGHT environment. -/
+theorem envCov_lookupCongr {η : HeapCallableTy} {Γ1 Γ2 Γ3 : TyEnv}
+    (h : ∀ (x : «String»), tyLookup Γ2 x = tyLookup Γ3 x)
+    (hcov : envCov η Γ1 Γ2) : envCov η Γ1 Γ3 := by
+  intro x t' ht'
+  obtain ⟨t, ht, hty⟩ := hcov x t' ht'
+  rw [h x] at ht
+  exact ⟨t, ht, hty⟩
+
+/-- worldLe transfers across a lookup-congruent RIGHT world (the
+    stable join is lookup-congruent to the round world). -/
+theorem worldLe_lookupCongr {w1 w2 w3 : World}
+    (hΓ : ∀ (x : «String»), tyLookup w2.Γ x = tyLookup w3.Γ x)
+    (hη : w2.η = w3.η) (hσ : w2.σ = w3.σ) (h : worldLe w1 w2) : worldLe w1 w3 := by
+  obtain ⟨hη1, hΓl, hσle, hcovΓ, hcovσ⟩ := h
+  exact ⟨hη1.trans hη, envLe_lookupCongr hΓ hΓl, by rw [← hσ]; exact hσle,
+    envCov_lookupCongr hΓ hcovΓ, by rw [← hσ]; exact hcovσ⟩
+
+/-- envLe transfers across a lookup-congruent LEFT environment. -/
+theorem envLe_lookupCongr_left {Γ1' Γ1 Γ2 : TyEnv}
+    (h : ∀ (x : «String»), tyLookup Γ1' x = tyLookup Γ1 x)
+    (hle : envLe Γ1 Γ2) : envLe Γ1' Γ2 := by
+  obtain ⟨h1, h2, h3⟩ := hle
+  refine ⟨fun x => ?_, fun x t' ht' => ?_, fun x t ht hne => ?_⟩
+  · rw [h x]; exact h1 x
+  · rw [h x] at ht'
+    exact h2 x t' ht'
+  · obtain ⟨t', ht', hne', hty'⟩ := h3 x t ht hne
+    refine ⟨t', ?_, hne', hty'⟩
+    rw [h x]; exact ht'
+
+/-- envCov transfers across a lookup-congruent LEFT environment. -/
+theorem envCov_lookupCongr_left {η : HeapCallableTy} {Γ1' Γ1 Γ2 : TyEnv}
+    (h : ∀ (x : «String»), tyLookup Γ1' x = tyLookup Γ1 x)
+    (hcov : envCov η Γ1 Γ2) : envCov η Γ1' Γ2 := by
+  intro x t' ht'
+  rw [h x] at ht'
+  exact hcov x t' ht'
+
+/-- worldLe transfers across a lookup-congruent LEFT world (the
+    congruent falls' domination from the original's). -/
+theorem worldLe_lookupCongr_left {w1' w1 w3 : World}
+    (hΓ : ∀ (x : «String»), tyLookup w1'.Γ x = tyLookup w1.Γ x)
+    (hσ : w1'.σ = w1.σ) (hη : w1'.η = w1.η)
+    (h : worldLe w1 w3) : worldLe w1' w3 := by
+  obtain ⟨hη3, hΓle, hσle, hcovΓ, hcovσ⟩ := h
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · exact hη.trans hη3
+  · exact envLe_lookupCongr_left hΓ hΓle
+  · rw [hσ]; exact hσle
+  · rw [hη]; exact envCov_lookupCongr_left hΓ hcovΓ
+  · rw [hη, hσ]; exact hcovσ
+
+set_option maxHeartbeats 4000000 in
+/-- THE FIRST DOMINATION (case58's instance, the fuel-induction):
+    a world BELOW a stabilized round-world iterates dominated by
+    the round's exit verdict. The rounds stay below the stable
+    join (loopJoin_worldLe + the stable lookup-congruence), so
+    the induction's invariant is preserved at every recursion;
+    the stable exits dominate via the tail's covariance at the
+    joined worlds; every reject escapes (specLeR). -/
+theorem iter_below_exit (sigs : SigTable) (r : Ty) (writes : List «String»)
+    (body rest : List Instr) (site : Instr) (w : World) (fb : Flows)
+    (hbodyW : checkSeq sigs r w body = TCResult.flows fb)
+    (hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true)
+    (hbody : ∀ (w'' : World), worldLe w'' w →
+      specLe (checkSeq sigs r w'' body) (checkSeq sigs r w body))
+    (hrest : ∀ (w'' : World), worldLe w''
+        { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } →
+      specLe (checkSeq sigs r w'' rest)
+        (checkSeq sigs r { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest)) :
+    ∀ (fuel : Nat) (w' : World), worldLe w' w →
+      specLeR (checkLoopIter sigs r w' writes body rest site fuel)
+        (match checkSeq sigs r
+            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
+         | .flows fr => .flows
+             { exits := fb.exits || fr.exits
+             , throws := fb.throws || fr.throws
+             , falls := fr.falls
+             , assumes := fb.assumes ++ fr.assumes }
+         | res => res) := by
+  intro fuel
+  induction fuel with
+  | zero =>
+      intro w' hw'
+      cases ht : checkSeq sigs r
+          { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
+      | reject s why => rw [checkLoopIter]; exact True.intro
+      | flows fr =>
+          rw [checkLoopIter]
+          exact Or.inl ⟨site, "loop invariant did not stabilize", rfl⟩
+  | succ fuel ih =>
+      intro w' hw'
+      cases ht : checkSeq sigs r
+          { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
+      | reject s why => rw [checkLoopIter]; exact True.intro
+      | flows fr =>
+          cases hb'' : checkSeq sigs r w' body with
+          | reject s why =>
+              rw [checkLoopIter, hb'']
+              exact Or.inl ⟨s, why, rfl⟩
+          | flows fb'' =>
+              rw [checkLoopIter, hb'']
+              dsimp only
+              by_cases hneu'' : worldsStacksEmpty fb''.falls = true
+              · rw [if_pos hneu'']
+                by_cases hst'' : envStable
+                    (loopJoinEnv w'.η w'.Γ fb''.falls writes) w'.Γ = true
+                · rw [if_pos hst'']
+                  cases ht'' : checkSeq sigs r
+                      { w' with Γ := loopJoinEnv w'.η w'.Γ fb''.falls writes } rest with
+                  | reject s why => exact Or.inl ⟨s, why, rfl⟩
+                  | flows fr'' =>
+                      refine Or.inr ?_
+                      have hfallcov : ∀ v' ∈ fb''.falls, ∃ u ∈ fb.falls,
+                          envCov w.η v'.Γ u.Γ := by
+                        intro v' hv'
+                        have hbody' := hbody w' hw'
+                        rw [hb'', hbodyW] at hbody'
+                        obtain ⟨u, hu, hle⟩ := hbody' v' hv'
+                        refine ⟨u, hu, ?_⟩
+                        have heta' : v'.η = w'.η :=
+                          checkSeq_falls_eta sigs r w' body v'
+                            (by rw [hb'']; exact hv')
+                        exact ((heta'.trans hw'.1) ▸ hle.2.2.2.1)
+                      have hΓeq : loopJoinEnv w'.η w'.Γ fb''.falls writes
+                          = loopJoinEnv w.η w'.Γ fb''.falls writes :=
+                        congrArg (fun η => loopJoinEnv η w'.Γ fb''.falls writes) hw'.1
+                      have hj := loopJoin_worldLe (η := w.η) (xs := writes) hw' hw'.1
+                        hfallcov
+                      have hrest' := hrest _ (hΓeq ▸ hj)
+                      rw [ht'', ht] at hrest'
+                      exact hrest'
+                · rw [if_neg hst'']
+                  have hfallcov : ∀ v' ∈ fb''.falls, ∃ u ∈ fb.falls,
+                      envCov w.η v'.Γ u.Γ := by
+                    intro v' hv'
+                    have hbody' := hbody w' hw'
+                    rw [hb'', hbodyW] at hbody'
+                    obtain ⟨u, hu, hle⟩ := hbody' v' hv'
+                    refine ⟨u, hu, ?_⟩
+                    have heta' : v'.η = w'.η :=
+                      checkSeq_falls_eta sigs r w' body v' (by rw [hb'']; exact hv')
+                    exact ((heta'.trans hw'.1) ▸ hle.2.2.2.1)
+                  have hwjj : worldLe
+                      { w' with Γ := loopJoinEnv w'.η w'.Γ fb''.falls writes }
+                      { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } := by
+                    have hΓeq : loopJoinEnv w'.η w'.Γ fb''.falls writes
+                        = loopJoinEnv w.η w'.Γ fb''.falls writes :=
+                      congrArg (fun η => loopJoinEnv η w'.Γ fb''.falls writes) hw'.1
+                    have hj := loopJoin_worldLe (η := w.η) (xs := writes) hw' hw'.1
+                      hfallcov
+                    exact hΓeq ▸ hj
+                  have hih := ih _
+                    (worldLe_lookupCongr
+                      (w2 := { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }) (w3 := w)
+                      (fun x => envStable_lookup_eq
+                        (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ hst x) rfl rfl hwjj)
+                  rw [ht] at hih
+                  exact hih
+              · rw [if_neg hneu'']
+                exact Or.inl ⟨site, "loop body is not stack-neutral", rfl⟩
+
+/-- worldCongr is symmetric. -/
+theorem worldCongr_symm {w1 w2 : World} (h : worldCongr w1 w2) : worldCongr w2 w1 :=
+  ⟨h.1.symm, h.2.1.symm, fun x => (h.2.2 x).symm⟩
+
+/-- fallsCongr is symmetric. -/
+theorem fallsCongr_symm : ∀ {fs1 fs2 : Worlds}, fallsCongr fs1 fs2 →
+    fallsCongr fs2 fs1 := by
+  intro fs1
+  induction fs1 with
+  | nil =>
+      intro fs2 h
+      cases fs2 with
+      | nil => exact True.intro
+      | cons u fs => exact absurd h (by simp [fallsCongr])
+  | cons u fs ih =>
+      intro fs2 h
+      cases fs2 with
+      | nil => exact absurd h (by simp [fallsCongr])
+      | cons u' fs' =>
+          obtain ⟨hu, hfs⟩ := h
+          exact ⟨worldCongr_symm hu, ih hfs⟩
+
+/-- envStable from the global lookup agreement (the guard
+    transfer for the congruence cases). -/
+theorem envStable_of_lookup_eq (Γ' Γ : TyEnv)
+    (h : ∀ x, tyLookup Γ' x = tyLookup Γ x) : envStable Γ' Γ = Bool.true := by
+  unfold envStable
+  refine List.all_eq_true.mpr ?_
+  intro p _
+  obtain ⟨x', t'⟩ := p
+  show (tyLookup Γ' x' == tyLookup Γ x') = true
+  rw [h x']
+  simp
+
+/-- worldsStacksEmpty transfers over fallsCongr (the pointwise
+    sigma-equalities). -/
+theorem worldsStacksEmpty_congr : ∀ {fs1 fs2 : Worlds}, fallsCongr fs1 fs2 →
+    worldsStacksEmpty fs1 = worldsStacksEmpty fs2 := by
+  intro fs1
+  induction fs1 with
+  | nil =>
+      intro fs2 h
+      cases fs2 with
+      | nil => rfl
+      | cons u fs => exact absurd h (by simp [fallsCongr])
+  | cons u fs ih =>
+      intro fs2 h
+      cases fs2 with
+      | nil => exact absurd h (by simp [fallsCongr])
+      | cons u' fs' =>
+          obtain ⟨⟨hη, hσ, hΓ⟩, hfs⟩ := h
+          show (u.σ.length == 0 && worldsStacksEmpty fs) =
+            (u'.σ.length == 0 && worldsStacksEmpty fs')
+          rw [hσ, ih hfs]
+
+/-- The OLD join's lookup congruence (genericJoinEnv: the binding
+    is the constant anyT, so the ws do not matter — only the Γ
+    fallback and the xs-heads do; the same case analysis as
+    worldCongr_bind). -/
+theorem genericJoinEnv_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
+    {ws1 ws2 : Worlds} {xs : List «String»}
+    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
+    ∀ (x : «String»), tyLookup (genericJoinEnv η Γ1 ws1 xs) x
+      = tyLookup (genericJoinEnv η Γ2 ws2 xs) x := by
+  intro x
+  unfold genericJoinEnv genericJoinBinding
+  rw [tyLookup_append, tyLookup_append]
+  cases hl : tyLookup (xs.map fun y => (y, anyT)) x with
+  | none => exact hΓ x
+  | some t => rfl
+
+/-- envGenericStable transfers over lookup agreement (the binding
+    is the constant anyT; the comparison reads the Γ through
+    lookupTyOrAbsent). -/
+theorem envGenericStable_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
+    {ws1 ws2 : Worlds} {xs : List «String»}
+    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
+    envGenericStable η Γ1 ws1 xs = envGenericStable η Γ2 ws2 xs := by
+  unfold envGenericStable genericJoinBinding
+  have hfun : (fun x => (anyT == lookupTyOrAbsent Γ1 x)) =
+      (fun x => (anyT == lookupTyOrAbsent Γ2 x)) := by
+    funext x
+    rw [lookupTyOrAbsent, lookupTyOrAbsent, hΓ x]
+  rw [hfun]
+
+theorem checkRepeatWhileCore_resCongr {sigs : SigTable} {r : Ty}
+    {w1 w2 : World} {c : Expr} {body rest : List Instr}
+    {entryTy1 entryTy2 : Option Ty}
+    {be1 be2 bi1 bi2 : TCResult}
+    {te1 te2 : Unit → TCResult} {ti1 ti2 : Unit → TCResult}
+    (hc : worldCongr w1 w2)
+    (het : entryTy1 = entryTy2)
+    (hbe : resCongr be1 be2)
+    (hbi : resCongr bi1 bi2)
+    (hti : resCongr (ti1 ()) (ti2 ())) :
+    resCongr (checkRepeatWhileCore sigs r w1 c body rest entryTy1
+        be1 bi1 te1 ti1)
+      (checkRepeatWhileCore sigs r w2 c body rest entryTy2
+        be2 bi2 te2 ti2) := by
+  unfold checkRepeatWhileCore
+  rw [hc.2.1]
+  cases hσ : w2.σ with
+  | nil =>
+      rw [het]
+      cases het2 : entryTy2 with
+      | none => exact True.intro
+      | some t =>
+          try dsimp only
+          cases htm : tmoves t [.anyValue .bool] with
+          | false => exact True.intro
+          | true =>
+              try dsimp only
+              cases hbeq : be1 with
+              | reject s why =>
+                  cases hbe2 : be2 with
+                  | reject s2 why2 => exact True.intro
+                  | flows f2 =>
+                      rw [hbeq, hbe2] at hbe
+                      exact (hbe : False).elim
+              | flows fb1 =>
+                  cases hbe2 : be2 with
+                  | reject s2 why2 =>
+                      rw [hbeq, hbe2] at hbe
+                      exact (hbe : False).elim
+                  | flows fb2 =>
+                      rw [hbeq, hbe2] at hbe
+                      have hfs : fallsCongr fb1.falls fb2.falls := hbe
+                      try dsimp only
+                      have hneuEq : worldsStacksEmpty fb2.falls
+                          = worldsStacksEmpty fb1.falls :=
+                        (worldsStacksEmpty_congr hfs).symm
+                      rw [hneuEq]
+                      cases hneu : worldsStacksEmpty fb1.falls with
+                      | false => exact True.intro
+                      | true =>
+                          try dsimp only
+                          have hη2 : w2.η = w1.η := hc.1.symm
+                          rw [hη2]
+                          have hJΓ : ∀ x, tyLookup
+                              (genericJoinEnv w1.η w1.Γ fb1.falls (instrsWrites body)) x
+                              = tyLookup
+                                (genericJoinEnv w1.η w2.Γ fb2.falls (instrsWrites body)) x :=
+                            genericJoinEnv_congr (Γ1 := w1.Γ) (Γ2 := w2.Γ)
+                              (ws1 := fb1.falls) (ws2 := fb2.falls) (xs := instrsWrites body)
+                              hc.2.2
+                          have htyEq : typeOfE sigs
+                              (genericJoinEnv w1.η w1.Γ fb1.falls (instrsWrites body)) c
+                              = typeOfE sigs
+                                (genericJoinEnv w1.η w2.Γ fb2.falls (instrsWrites body)) c :=
+                            typeOfE_congr sigs hJΓ c
+                          rw [htyEq]
+                          cases hty : typeOfE sigs
+                              (genericJoinEnv w1.η w2.Γ fb2.falls (instrsWrites body)) c with
+                          | none => exact True.intro
+                          | some tj =>
+                              try dsimp only
+                              cases htm2 : tmoves tj [.anyValue .bool] with
+                              | false => exact True.intro
+                              | true =>
+                                  try dsimp only
+                                  cases hbieq : bi1 with
+                                  | reject s why =>
+                                      cases hbi2 : bi2 with
+                                      | reject s2 why2 => exact True.intro
+                                      | flows f2 =>
+                                          rw [hbieq, hbi2] at hbi
+                                          exact (hbi : False).elim
+                                  | flows fj1 =>
+                                      cases hbi2 : bi2 with
+                                      | reject s2 why2 =>
+                                          rw [hbieq, hbi2] at hbi
+                                          exact (hbi : False).elim
+                                      | flows fj2 =>
+                                          rw [hbieq, hbi2] at hbi
+                                          have hfjs : fallsCongr fj1.falls fj2.falls := hbi
+                                          try dsimp only
+                                          have hcond :
+                                              (worldsStacksEmpty fj2.falls &&
+                                                envGenericStable w1.η
+                                                  (genericJoinEnv w1.η w2.Γ fb2.falls
+                                                    (instrsWrites body)) fj2.falls
+                                                  (instrsWrites body))
+                                              = (worldsStacksEmpty fj1.falls &&
+                                                envGenericStable w1.η
+                                                  (genericJoinEnv w1.η w1.Γ fb1.falls
+                                                    (instrsWrites body)) fj1.falls
+                                                  (instrsWrites body)) := by
+                                            have hsw : worldsStacksEmpty fj2.falls
+                                              = worldsStacksEmpty fj1.falls :=
+                                              worldsStacksEmpty_congr (fallsCongr_symm hfjs)
+                                            rw [hsw]
+                                            rw [envGenericStable_congr
+                                              (Γ1 := genericJoinEnv w1.η w1.Γ fb1.falls
+                                                (instrsWrites body))
+                                              (Γ2 := genericJoinEnv w1.η w2.Γ fb2.falls
+                                                (instrsWrites body))
+                                              (ws1 := fj1.falls) (ws2 := fj2.falls)
+                                              (xs := instrsWrites body) hJΓ]
+                                          rw [hcond]
+                                          cases hgc : worldsStacksEmpty fj1.falls &&
+                                              envGenericStable w1.η
+                                                (genericJoinEnv w1.η w1.Γ fb1.falls
+                                                  (instrsWrites body)) fj1.falls
+                                              (instrsWrites body) with
+                                          | false => exact True.intro
+                                          | true =>
+                                              try dsimp only
+                                              cases hbot : boolOnlyTrue tj with
+                                              | true => exact True.intro
+                                              | false =>
+                                                  cases hfr1 : ti1 () with
+                                                  | reject s2 why2 =>
+                                                      cases hfr2 : ti2 () with
+                                                      | reject s3 why3 => exact True.intro
+                                                      | flows fr2 =>
+                                                          rw [hfr1, hfr2] at hti
+                                                          exact (hti : False).elim
+                                                  | flows fr1 =>
+                                                      cases hfr2 : ti2 () with
+                                                      | reject s3 why3 =>
+                                                          rw [hfr1, hfr2] at hti
+                                                          exact (hti : False).elim
+                                                      | flows fr2 =>
+                                                          rw [hfr1, hfr2] at hti
+                                                          exact hti
+  | cons t σ' => exact True.intro
+
+/-- boolBranchTC's congruence: the per-atom dispatch (the boolean
+    atoms merge; the others reject identically). -/
+theorem boolBranchTC_resCongr {site : Instr} {ts : Ty}
+    {tr1 tr2 fr1 fr2 : TCResult}
+    (htr : resCongr tr1 tr2) (hfr : resCongr fr1 fr2) :
+    resCongr (boolBranchTC site ts tr1 fr1) (boolBranchTC site ts tr2 fr2) := by
+  have key : ∀ (l : Ty), ∀ (acc1 acc2 : TCResult), resCongr acc1 acc2 →
+      resCongr
+        (l.foldl (fun acc a => mergeTC acc
+          (match a with
+           | .isValue (.boolean Bool.true) => tr1
+           | .isValue (.boolean Bool.false) => fr1
+           | .anyValue .bool => mergeTC tr1 fr1
+           | _ => .reject site "loop verdict is not boolean")) acc1)
+        (l.foldl (fun acc a => mergeTC acc
+          (match a with
+           | .isValue (.boolean Bool.true) => tr2
+           | .isValue (.boolean Bool.false) => fr2
+           | .anyValue .bool => mergeTC tr2 fr2
+           | _ => .reject site "loop verdict is not boolean")) acc2) := by
+    intro l
+    induction l with
+    | nil => intro acc1 acc2 hacc; exact hacc
+    | cons a l ih =>
+        intro acc1 acc2 hacc
+        refine ih _ _ (mergeTC_resCongr hacc ?_)
+        cases a with
+        | isValue vv =>
+            cases vv with
+            | boolean b =>
+                cases b with
+                | true => exact htr
+                | false => exact hfr
+            | undefined | null | number _ | str _ | obj _
+            | descV _ | compl _ _ | listV _ => exact True.intro
+        | anyValue cc =>
+            cases cc with
+            | bool => exact mergeTC_resCongr htr hfr
+            | undef | null | num | str | list | obj _ | desc => exact True.intro
+        | complN _ | complT | desc _ | notPresent => exact True.intro
+  exact key ts vacOk vacOk True.intro
+
+/-- checkRepeatWhileAux's congruence. -/
+theorem checkRepeatWhileAux_resCongr {sigs : SigTable} {r : Ty}
+    {w1 w2 : World} {c : Expr} {body rest : List Instr}
+    {entryTy1 entryTy2 : Option Ty}
+    {be1 be2 bi1 bi2 : TCResult}
+    {te1 te2 ti1 ti2 : Unit → TCResult}
+    (hc : worldCongr w1 w2) (het : entryTy1 = entryTy2)
+    (hbe : resCongr be1 be2) (hbi : resCongr bi1 bi2)
+    (hti : resCongr (ti1 ()) (ti2 ()))
+    (hte : resCongr (te1 ()) (te2 ())) :
+    resCongr (checkRepeatWhileAux sigs r w1 c body rest entryTy1 be1 bi1 te1 ti1)
+      (checkRepeatWhileAux sigs r w2 c body rest entryTy2 be2 bi2 te2 ti2) := by
+  unfold checkRepeatWhileAux
+  rw [het, hc.2.1]
+  cases hσ : w2.σ with
+  | nil =>
+      cases het2 : entryTy2 with
+      | none => exact True.intro
+      | some t =>
+          try dsimp only
+          have hη2 : w2.η = w1.η := hc.1.symm
+          rw [hη2]
+          cases htm : tmoves (normalizeTy w1.η t) [.anyValue .bool] with
+          | false => exact True.intro
+          | true =>
+              try dsimp only
+              exact boolBranchTC_resCongr
+                (checkRepeatWhileCore_resCongr hc rfl hbe hbi hti)
+                hte
+  | cons t σ' => exact True.intro
+
+/-- checkRepeatTestAux's congruence. -/
+theorem checkRepeatTestAux_resCongr {sigs : SigTable} {r : Ty}
+    {w1 w2 : World} {c : Expr} {body rest : List Instr} {ts : Ty}
+    {be1 be2 bi1 bi2 : TCResult}
+    {te1 te2 ti1 ti2 : Unit → TCResult}
+    (hc : worldCongr w1 w2)
+    (hbe : resCongr be1 be2) (hbi : resCongr bi1 bi2)
+    (hti : resCongr (ti1 ()) (ti2 ()))
+    (hte : resCongr (te1 ()) (te2 ())) :
+    resCongr (checkRepeatTestAux sigs r w1 c body rest ts be1 bi1 te1 ti1)
+      (checkRepeatTestAux sigs r w2 c body rest ts be2 bi2 te2 ti2) := by
+  unfold checkRepeatTestAux
+  have hη2 : w2.η = w1.η := hc.1.symm
+  rw [hη2]
+  have htyEq : typeOfE sigs w1.Γ c = typeOfE sigs w2.Γ c :=
+    typeOfE_congr sigs hc.2.2 c
+  rw [htyEq]
+  cases hty : typeOfE sigs w2.Γ c with
+  | none =>
+      exact boolBranchTC_resCongr
+        (checkRepeatWhileCore_resCongr hc rfl hbe hbi hti) hte
+  | some t =>
+      exact boolBranchTC_resCongr
+        (checkRepeatWhileCore_resCongr hc rfl hbe hbi hti) hte
+
+/-- The falls-varying join congruence (the SR-native form, on the
+    checker's inline join bodies): lookup-agreeing envs and
+    pointwise-congruent falls give lookup-agreeing joins. This is
+    what the loop-congruence cases need (the two sides' body-falls
+    differ). The filterMap-matching elaboration needs a dedicated
+    pass — the LoopFuel-native version (on the factored
+    joinBinding) is PROVEN; this form is the named obligation. -/
+theorem loopJoinEnv_congr_falls {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
+    {fs1 fs2 : Worlds} {xs : List «String»}
+    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x)
+    (hfs : fallsCongr fs1 fs2) :
+    ∀ (x : «String»), tyLookup (loopJoinEnv η Γ1 fs1 xs) x
+      = tyLookup (loopJoinEnv η Γ2 fs2 xs) x := by
+  have hcoll : ∀ (y : «String»), (List.flatMap (fun u =>
+      match tyLookup u.Γ y with
+      | some t => [t]
+      | none => []) fs1) =
+    (List.flatMap (fun u =>
+      match tyLookup u.Γ y with
+      | some t => [t]
+      | none => []) fs2) :=
+    fun y => fallsCongr_collects hfs y
+  intro x
+  unfold loopJoinEnv
+  induction xs with
+  | nil => simp only; exact hΓ x
+  | cons y ys ih =>
+      have hbind : (VTy.notPresent :: (tyLookup Γ1 y).getD [] ++
+          generalizeTy η ((List.flatMap (fun u =>
+            match tyLookup u.Γ y with
+            | some t => [t]
+            | none => []) fs1).flatten)) =
+        (VTy.notPresent :: (tyLookup Γ2 y).getD [] ++
+          generalizeTy η ((List.flatMap (fun u =>
+            match tyLookup u.Γ y with
+            | some t => [t]
+            | none => []) fs2).flatten)) := by
+        rw [hΓ y, hcoll y]
+      simp only [List.filterMap, List.cons_append]
+      show tyLookup ((y, eraseDups (VTy.notPresent :: (tyLookup Γ1 y).getD [] ++
+            generalizeTy η ((List.flatMap (fun u =>
+              match tyLookup u.Γ y with
+              | some t => [t]
+              | none => []) fs1).flatten)))
+            :: (ys.filterMap (fun y =>
+                some (y, eraseDups (VTy.notPresent :: (tyLookup Γ1 y).getD [] ++
+                  generalizeTy η ((List.flatMap (fun u =>
+                    match tyLookup u.Γ y with
+                    | some t => [t]
+                    | none => []) fs1).flatten))))) ++ Γ1) x
+          = tyLookup ((y, eraseDups (VTy.notPresent :: (tyLookup Γ2 y).getD [] ++
+            generalizeTy η ((List.flatMap (fun u =>
+              match tyLookup u.Γ y with
+              | some t => [t]
+              | none => []) fs2).flatten)))
+            :: (ys.filterMap (fun y =>
+                some (y, eraseDups (VTy.notPresent :: (tyLookup Γ2 y).getD [] ++
+                  generalizeTy η ((List.flatMap (fun u =>
+                    match tyLookup u.Γ y with
+                    | some t => [t]
+                    | none => []) fs2).flatten))))) ++ Γ2) x
+      rw [hbind]
+      show (if y == x then some _ else tyLookup (_ ++ Γ1) x)
+         = (if y == x then some _ else tyLookup (_ ++ Γ2) x)
+      cases hyx : y == x with
+      | true => rfl
+      | false => exact ih
+
+/-- The join worlds are congruent: same eta/sigma, the joins
+    lookup-agree (the falls-varying join congruence). -/
+theorem worldCongr_join {w1 w2 : World} {fs1 fs2 : Worlds}
+    {writes : List «String»} (hc : worldCongr w1 w2)
+    (hfs : fallsCongr fs1 fs2) :
+    worldCongr { w1 with Γ := loopJoinEnv w1.η w1.Γ fs1 writes }
+              { w2 with Γ := loopJoinEnv w2.η w2.Γ fs2 writes } := by
+  refine ⟨hc.1, hc.2.1, ?_⟩
+  intro x
+  rw [← hc.1]
+  exact loopJoinEnv_congr_falls (fun x' => hc.2.2 x') hfs x
+
+set_option maxHeartbeats 4000000 in
+/-- THE checkSeq congruence: at worldCongruent worlds, the verdicts
+    agree and the falls are pointwise congruent. This is the
+    closedness/domination route's core (the fuel dominations' same-
+    shape worlds) and the relational strengthening of the eta layer. -/
+theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List Instr) :
+    ∀ (w2 : World), worldCongr w1 w2 →
+      resCongr (checkSeq sigs r w1 seq) (checkSeq sigs r w2 seq) := by
+  induction sigs, r, w1, seq using checkSeq.induct
+  case motive2 => rename_i sigs r w1 writes body rest site fuel; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkLoopIter sigs r w1 writes body rest site fuel) (checkLoopIter sigs r w2 writes body rest site fuel) : Prop)
+  case motive3 => rename_i sigs r w1 x body rest elems; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkForList sigs r w1 x body rest elems) (checkForList sigs r w2 x body rest elems) : Prop)
+  case case1 =>
+    rename_i sigs r w
+    intro w2 hc
+    simp only [checkSeq, fallsCongr]
+    exact ⟨hc, True.intro⟩
+  case case2 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, htm]
+    exact True.intro
+  case case3 =>
+    rename_i sigs r w tail ts σ' hσ htm
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, htm]
+    exact True.intro
+  case case4 =>
+    rename_i sigs r w tail hσ
+    intro w2 hc
+    have hσ2 : w2.σ = [] := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, resCongr]
+  case case5 =>
+    rename_i sigs r w t e rest hσ
+    intro w2 hc
+    have hσ2 : w2.σ = [] := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, resCongr]
+  case case6 =>
+    rename_i sigs r w t e rest ts σ' hσ ih2 ih1
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, resCongr]
+    refine foldl_mergeTC_resCongr ts
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) =>
+            checkSeq sigs r { w with σ := σ' } (t ++ rest)
+        | .isValue (.boolean Bool.false) =>
+            checkSeq sigs r { w with σ := σ' } (e ++ rest)
+        | .anyValue .bool =>
+            mergeTC (checkSeq sigs r { w with σ := σ' } (t ++ rest))
+              (checkSeq sigs r { w with σ := σ' } (e ++ rest))
+        | _ => .reject (.kIte t e) "kIte: verdict is not boolean")
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) =>
+            checkSeq sigs r { w2 with σ := σ' } (t ++ rest)
+        | .isValue (.boolean Bool.false) =>
+            checkSeq sigs r { w2 with σ := σ' } (e ++ rest)
+        | .anyValue .bool =>
+            mergeTC (checkSeq sigs r { w2 with σ := σ' } (t ++ rest))
+              (checkSeq sigs r { w2 with σ := σ' } (e ++ rest))
+        | _ => .reject (.kIte t e) "kIte: verdict is not boolean") vacOk ?_
+    intro a ha
+    cases a with
+    | isValue bv =>
+        cases bv with
+        | boolean b =>
+            cases b with
+            | true => exact ih2 _ (worldCongr_sigma_update hc σ')
+            | false => exact ih1 _ (worldCongr_sigma_update hc σ')
+        | undefined | null | listV _ | number _ | str _ | obj _
+        | descV _ | compl _ _ => exact True.intro
+    | anyValue c =>
+        cases c with
+        | bool =>
+            exact mergeTC_resCongr (ih2 _ (worldCongr_sigma_update hc σ'))
+              (ih1 _ (worldCongr_sigma_update hc σ'))
+        | _ => exact True.intro
+    | complN _ | complT | desc _ | notPresent => exact True.intro
+  case case7 =>
+    rename_i sigs r w x rest hnone ih
+    intro w2 hc
+    have hnone2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hnone
+    simp only [checkSeq, hnone, hnone2, resCongr]
+    exact ih _ (worldCongr_push hc _)
+  case case8 =>
+    rename_i sigs r w x rest S hsome ih
+    intro w2 hc
+    have hsome2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hsome
+    simp only [checkSeq, hsome, hsome2, resCongr]
+    exact forkTC_congr (split1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
+  case case9 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case10 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case11 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case12 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case13 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case14 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case15 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case16 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case17 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case18 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case19 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case20 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case21 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case22 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case23 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case24 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case25 =>
+    rename_i hguard ih
+    intro w2 hc
+    rw [checkSeq, checkSeq, if_pos hguard, if_pos hguard]
+    exact ih w2 hc
+  case case26 =>
+    rename_i hguard hnone
+    intro w2 hc
+    have hnone2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hnone
+    simp only [checkSeq, if_neg hguard, hnone, hnone2, resCongr]
+  case case27 =>
+    rename_i sigs r w b f x rest hnot S hsome ih
+    intro w2 hc
+    have hsome2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hsome
+    simp only [checkSeq, if_neg hnot, hsome, hsome2, resCongr]
+    exact markThrow_resCongr (ih _ (worldCongr_push_eta hc (by rw [hc.1])))
+  case case28 =>
+    rename_i sigs r w c body rest ih4 ih3 ih2 ih1
+    intro w2 hc
+    have het : typeOfE sigs w.Γ c = typeOfE sigs w2.Γ c :=
+      typeOfE_congr sigs (fun x => hc.2.2 x) c
+    have hbe := ih4 w2 hc
+    have hJΓ : ∀ x, tyLookup
+        (genericJoinEnv w.η w.Γ
+          (match checkSeq sigs r w body with
+           | TCResult.flows fb => fb.falls
+           | TCResult.reject site why => []) (instrsWrites body)) x
+        = tyLookup
+          (genericJoinEnv w2.η w2.Γ
+            (match checkSeq sigs r w2 body with
+             | TCResult.flows fb => fb.falls
+             | TCResult.reject site why => []) (instrsWrites body)) x :=
+      genericJoinEnv_congr (Γ1 := w.Γ) (Γ2 := w2.Γ)
+        (ws1 := match checkSeq sigs r w body with
+          | TCResult.flows fb => fb.falls
+          | TCResult.reject site why => [])
+        (ws2 := match checkSeq sigs r w2 body with
+          | TCResult.flows fb => fb.falls
+          | TCResult.reject site why => [])
+        (xs := instrsWrites body) (fun x => hc.2.2 x)
+    have hJ : worldCongr
+        { η := w.η,
+          Γ :=
+            genericJoinEnv w.η w.Γ
+              (match checkSeq sigs r w body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := w.σ }
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r w2 body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := w2.σ } :=
+      ⟨hc.1, hc.2.1, hJΓ⟩
+    simp only [checkSeq]
+    refine markThrow_resCongr (checkRepeatWhileAux_resCongr hc het hbe
+      (ih3
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r w2 body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := w2.σ }
+        hJ)
+      (ih1
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r w2 body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := w2.σ }
+        hJ)
+      (ih2 w2 hc))
+  case case29 =>
+    rename_i hnone
+    intro w2 hc
+    have hnone2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hnone
+    simp only [checkSeq, hnone, hnone2, resCongr]
+  case case30 =>
+    rename_i sigs r w rest hsome ih
+    intro w2 hc
+    have hsome2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hsome
+    simp only [checkSeq, hsome, hsome2, resCongr]
+    exact markThrow_resCongr (ih _ (worldCongr_push_eta hc (by rw [hc.1])))
+  case case31 =>
+    rename_i sigs r w x rest f b dec hsome ih
+    intro w2 hc
+    have hsome2 : predDecide w2.η f = some dec := hc.1 ▸ hsome
+    simp only [checkSeq, hsome, hsome2, resCongr]
+    exact forkTC_congr (splitP1Und_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
+  case case32 =>
+    rename_i sigs r w x rest f b hdec hnone
+    intro w2 hc
+    have hnone2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hnone
+    have hdec2 : predDecide w2.η f = none := hc.1 ▸ hdec
+    simp only [checkSeq, hdec, hdec2, hnone, hnone2, resCongr]
+  case case33 =>
+    rename_i x rest f b hdec S hsome ih
+    intro w2 hc
+    have hsome2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hsome
+    have hdec2 : predDecide w2.η f = none := hc.1 ▸ hdec
+    simp only [checkSeq, hdec, hdec2, hsome, hsome2, resCongr]
+    exact ih _ (worldCongr_push hc _)
+  case case34 =>
+    rename_i sigs r w x rest dec hsome ih
+    intro w2 hc
+    simp only [checkSeq, hsome, resCongr]
+    exact forkTC_congr (splitP1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
+  case case35 =>
+    rename_i sigs r w x rest hdec hnone
+    intro w2 hc
+    have hdec2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hdec
+    simp only [checkSeq, hdec, hdec2, hnone, resCongr]
+  case case36 =>
+    rename_i sigs r w x rest S hlook hdec ih
+    intro w2 hc
+    have hlook2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hlook
+    simp only [checkSeq, hdec, hlook, hlook2, resCongr]
+    exact ih _ (worldCongr_push hc _)
+  case case37 =>
+    rename_i sigs r w x rest dec hsome ih
+    intro w2 hc
+    simp only [checkSeq, hsome, resCongr]
+    exact forkTC_congr (splitP1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
+  case case38 =>
+    rename_i sigs r w x rest hdec hnone
+    intro w2 hc
+    have hdec2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hdec
+    simp only [checkSeq, hdec, hdec2, hnone, resCongr]
+  case case39 =>
+    rename_i sigs r w x rest S hlook hdec ih
+    intro w2 hc
+    have hlook2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hlook
+    simp only [checkSeq, hdec, hlook, hlook2, resCongr]
+    exact ih _ (worldCongr_push hc _)
+  case case40 =>
+    rename_i sigs r w x p rest ps htest hpred hnormal hthrow ih
+    intro w2 hc
+    simp only [checkSeq, htest, resCongr]
+    exact forkTC_congr (split1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
+  case case41 =>
+    rename_i sigs r w x p rest htest hlook hpred hnormal hthrow
+    intro w2 hc
+    have hlook2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hlook
+    simp only [checkSeq, htest, hlook, hlook2, resCongr]
+  case case42 =>
+    rename_i sigs r w x p rest htest S hlook hpred hnormal hthrow ih
+    intro w2 hc
+    have hlook2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hlook
+    simp only [checkSeq, htest, hlook, hlook2, resCongr]
+    exact ih _ (worldCongr_push hc _)
+  case case43 =>
+    rename_i sigs r w c body rest hpop
+    intro w2 hc
+    have hpop2 : popTy [VTy.anyValue Ctor.bool] w2.σ = none := hc.2.1 ▸ hpop
+    simp only [checkSeq, hpop, hpop2, resCongr]
+  case case44 =>
+    rename_i sigs r w c body rest hpop hnil
+    intro w2 hc
+    have hpop2 : popTy [VTy.anyValue Ctor.bool] w2.σ = some [] := hc.2.1 ▸ hpop
+    have hnil2 : w2.σ = [] := hc.2.1 ▸ hnil
+    simp only [checkSeq, hpop, hpop2, hnil, hnil2, resCongr]
+    exact True.intro
+  case case45 =>
+    rename_i sigs r w c body rest hpop ts σ' hσ w₀ ih5 ih4 ih3 ih2 ih1
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    have hpop' : popTy [.anyValue .bool] (ts :: σ') = some [] := hσ ▸ hpop
+    have hc0 : worldCongr
+        { η := w.η, Γ := w.Γ, σ := σ' }
+        { η := w2.η, Γ := w2.Γ, σ := σ' } :=
+      ⟨hc.1, rfl, hc.2.2⟩
+    have hJΓ : ∀ x, tyLookup
+        (genericJoinEnv w₀.η w₀.Γ
+          (match checkSeq sigs r w₀ body with
+          | TCResult.flows fb => fb.falls
+          | TCResult.reject site why => []) (instrsWrites body)) x
+        = tyLookup
+          (genericJoinEnv w2.η w2.Γ
+            (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
+            | TCResult.flows fb => fb.falls
+            | TCResult.reject site why => []) (instrsWrites body)) x :=
+      genericJoinEnv_congr (Γ1 := w₀.Γ) (Γ2 := w2.Γ)
+        (ws1 := match checkSeq sigs r w₀ body with
+          | TCResult.flows fb => fb.falls
+          | TCResult.reject site why => [])
+        (ws2 := match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
+          | TCResult.flows fb => fb.falls
+          | TCResult.reject site why => [])
+        (xs := instrsWrites body) (fun x => hc.2.2 x)
+    have hJ : worldCongr
+        { η := w₀.η,
+          Γ :=
+            genericJoinEnv w₀.η w₀.Γ
+              (match checkSeq sigs r w₀ body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := w₀.σ }
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := σ' } :=
+      ⟨hc.1, rfl, hJΓ⟩
+    simp only [checkSeq, hσ, hσ2, hpop']
+    refine checkRepeatTestAux_resCongr hc0 ?_ ?_ ?_ ?_
+    · exact ih5
+        { η := w2.η, Γ := w2.Γ, σ := σ' }
+        hc0
+    · exact ih3
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := σ' }
+        hJ
+    · exact ih1
+        { η := w2.η,
+          Γ :=
+            genericJoinEnv w2.η w2.Γ
+              (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
+              | TCResult.flows fb => fb.falls
+              | TCResult.reject site why => [])
+              (instrsWrites body),
+          σ := σ' }
+        hJ
+    · exact ih2
+        { η := w2.η, Γ := w2.Γ, σ := σ' }
+        hc0
+  case case46 =>
+    rename_i sigs r w c body rest hpop
+    intro w2 hc
+    have hpop2 := hc.2.1 ▸ hpop
+    simp only [checkSeq, hpop, hpop2, resCongr]
+  case case47 =>
+    rename_i sigs r w x body rest hpop
+    intro w2 hc
+    have hpop2 : popA (.anyValue Ctor.list) w2.σ = none := hc.2.1 ▸ hpop
+    simp only [checkSeq, hpop, hpop2, resCongr]
+  case case48 =>
+    rename_i sigs r w x body rest hpop ts σ' hσ w₀ ih3 ih2 ih1
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    have hpop' : popA (VTy.anyValue Ctor.list) (ts :: σ') = some [] := hσ ▸ hpop
+    simp only [checkSeq, hpop', hσ, hσ2, resCongr]
+    refine foldl_mergeTC_resCongr ts
+      (fun a =>
+        match a with
+        | .isValue (.listV vs) =>
+            checkForList sigs r { w with σ := [] } x body rest vs
+        | .anyValue .list =>
+            mergeTC (checkSeq sigs r { w with σ := [] } rest)
+              (checkLoopIter sigs r { w with σ := [], Γ := (x, anyT) :: w.Γ }
+                (x :: instrsWrites body) body rest (.kForStart x body)
+                ((x :: instrsWrites body).length * 16 + 8))
+        | _ => .reject (.kForStart x body) "for-each over a non-list")
+      (fun a =>
+        match a with
+        | .isValue (.listV vs) =>
+            checkForList sigs r { w2 with σ := [] } x body rest vs
+        | .anyValue .list =>
+            mergeTC (checkSeq sigs r { w2 with σ := [] } rest)
+              (checkLoopIter sigs r { w2 with σ := [], Γ := (x, anyT) :: w2.Γ }
+                (x :: instrsWrites body) body rest (.kForStart x body)
+                ((x :: instrsWrites body).length * 16 + 8))
+        | _ => .reject (.kForStart x body) "for-each over a non-list") vacOk ?_
+    intro a ha
+    cases a with
+    | isValue bv =>
+        cases bv with
+        | listV vs => exact ih3 _ _ (worldCongr_sigma_update hc [])
+        | undefined | null | boolean _ | number _ | str _ | obj _
+        | descV _ | compl _ _ => exact True.intro
+    | anyValue c =>
+        cases c with
+        | list =>
+            exact mergeTC_resCongr (ih2 _ (worldCongr_sigma_update hc []))
+              (ih1 _ (worldCongr_bind x anyT (worldCongr_sigma_update hc [])))
+        | _ => exact True.intro
+    | complN _ | complT | desc _ | notPresent => exact True.intro
+  case case49 =>
+    rename_i hpop hnil
+    intro w2 hc
+    have hpop2 : popA (VTy.anyValue Ctor.list) w2.σ = some [] := hc.2.1 ▸ hpop
+    have hnil2 : w2.σ = [] := hc.2.1 ▸ hnil
+    simp only [checkSeq, hpop, hpop2, hnil, hnil2, resCongr]
+    exact True.intro
+  case case50 =>
+    rename_i sigs r w x body rest hpop
+    intro w2 hc
+    have hpop2 := hc.2.1 ▸ hpop
+    simp only [checkSeq, hpop, hpop2, resCongr]
+  case case51 =>
+    rename_i sigs r w x elems body rest ih
+    intro w2 hc
+    rw [checkSeq, checkSeq]
+    exact ih w2 hc
+  case case52 =>
+    rename_i sigs r w rest hσ
+    intro w2 hc
+    have hσ2 : w2.σ = [] := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, resCongr]
+  case case53 =>
+    rename_i sigs r w rest ts σ' hσ ih1
+    intro w2 hc
+    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
+    simp only [checkSeq, hσ, hσ2, resCongr]
+    refine foldl_mergeTC_resCongr ts
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) =>
+            checkSeq sigs r { w with σ := σ' } rest
+        | .isValue (.boolean Bool.false) | .anyValue .bool =>
+            markDebt "assert obligation not discharged"
+              (checkSeq sigs r { w with σ := σ' } rest)
+        | _ => .reject .kAssert "assert: verdict is not boolean")
+      (fun a =>
+        match a with
+        | .isValue (.boolean Bool.true) =>
+            checkSeq sigs r { w2 with σ := σ' } rest
+        | .isValue (.boolean Bool.false) | .anyValue .bool =>
+            markDebt "assert obligation not discharged"
+              (checkSeq sigs r { w2 with σ := σ' } rest)
+        | _ => .reject .kAssert "assert: verdict is not boolean") vacOk ?_
+    intro a ha
+    cases a with
+    | isValue bv =>
+        cases bv with
+        | boolean b =>
+            cases b with
+            | true => exact ih1 _ (worldCongr_sigma_update hc σ')
+            | false => exact markDebt_resCongr (ih1 _ (worldCongr_sigma_update hc σ'))
+        | undefined | null | listV _ | number _ | str _ | obj _
+        | descV _ | compl _ _ => exact True.intro
+    | anyValue c =>
+        cases c with
+        | bool => exact markDebt_resCongr (ih1 _ (worldCongr_sigma_update hc σ'))
+        | _ => exact True.intro
+    | complN _ | complT | desc _ | notPresent => exact True.intro
+  case case54 =>
+    rename_i hstep
+    intro w2 hc
+    simp only [checkSeq, hstep]
+    cases hs2 : step1 _ _ w2 with
+    | none => simp only [hs2, resCongr]
+    | some ws2 =>
+        exact absurd (step1_congr hc) (by
+          rw [hstep, hs2]
+          simp [optWorldsCongr])
+  case case55 =>
+    rename_i hstep ih
+    intro w2 hc
+    simp only [checkSeq, hstep]
+    cases hs2 : step1 _ _ w2 with
+    | none =>
+        exact absurd (step1_congr hc) (by
+          rw [hstep, hs2]
+          simp [optWorldsCongr])
+    | some ws2 =>
+        exact forkTC_congr (fallsCongr_of_step1_congr hc hstep hs2)
+          (fun {u1 u2} hu => ih u1 u2 hu)
+  case case56 =>
+    intro w2 hc
+    simp only [checkLoopIter, resCongr]
+  case case57 =>
+    rename_i hbody ih
+    intro w2 hc
+    simp only [checkLoopIter, hbody]
+    cases hb2 : checkSeq _ _ w2 _ with
+    | reject s2 why2 => simp only [hb2, resCongr]
+    | flows fb =>
+        have h2 := ih w2 hc
+        rw [hbody, hb2] at h2
+        exact False.elim h2
+  case case58 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hstable fr
+      htail ihbody ihtail
+    intro w2 hc
+    cases hb2 : checkSeq sigs r w2 body with
+    | reject s why =>
+        have h2 := ihbody w2 hc
+        rw [hbody, hb2] at h2
+        exact False.elim h2
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihbody w2 hc
+          rw [hbody, hb2] at h2
+          exact h2
+        have hneu2 : worldsStacksEmpty fb2.falls = true := by
+          rw [← worldsStacksEmpty_congr hfb]
+          exact hneu
+        have hwj : worldCongr
+            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
+            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
+          worldCongr_join hc hfb
+        cases ht2 : checkSeq sigs r
+            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } rest with
+        | reject s2 why2 =>
+            have h2 := ihtail _ hwj
+            rw [htail, ht2] at h2
+            exact False.elim h2
+        | flows fr2 =>
+            have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
+              hstable
+            have hstable2 : envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
+                w2.Γ = true := by
+              refine envStable_of_lookup_eq _ _ (fun x => ?_)
+              have hA : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
+                  = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
+                rw [hc.1]
+                exact loopJoinEnv_congr_falls (η := w2.η) (xs := writes)
+                  (fun x' => (hc.2.2 x').symm) (fallsCongr_symm hfb) x
+              have hB : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
+                  = tyLookup w2.Γ x :=
+                (envStable_lookup_eq _ _ hst x).trans (hc.2.2 x)
+              exact hA.trans hB
+            have hfall : fallsCongr fr.falls fr2.falls := by
+              have h2 := ihtail _ hwj
+              rw [htail, ht2] at h2
+              exact h2
+            have htt : checkSeq sigs r
+                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest = .flows fr :=
+              htail
+            have hfall : fallsCongr fr.falls fr2.falls := by
+              have h2 := ihtail _ hwj
+              rw [htail, ht2] at h2
+              exact h2
+            simp only [checkLoopIter, hbody, hb2, hneu, hneu2, hst, hstable2, htt,
+              ht2, resCongr, if_true, ite_eq_left]
+            exact hfall
+  case case59 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hstable hnotail
+      ihbody ihtail
+    intro w2 hc
+    cases hb2 : checkSeq sigs r w2 body with
+    | reject s why =>
+        have h2 := ihbody w2 hc
+        rw [hbody, hb2] at h2
+        exact False.elim h2
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihbody w2 hc
+          rw [hbody, hb2] at h2
+          exact h2
+        have hneu2 : worldsStacksEmpty fb2.falls = true := by
+          rw [← worldsStacksEmpty_congr hfb]
+          exact hneu
+        have hwj : worldCongr
+            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
+            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
+          worldCongr_join hc hfb
+        have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
+          hstable
+        have hstable2 : envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
+            w2.Γ = true := by
+          refine envStable_of_lookup_eq _ _ (fun x => ?_)
+          have hA : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
+              = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
+            rw [hc.1]
+            exact loopJoinEnv_congr_falls (η := w2.η) (xs := writes)
+              (fun x' => (hc.2.2 x').symm) (fallsCongr_symm hfb) x
+          have hB : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
+              = tyLookup w2.Γ x :=
+            (envStable_lookup_eq _ _ hst x).trans (hc.2.2 x)
+          exact hA.trans hB
+        cases ht2 : checkSeq sigs r
+            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } rest with
+        | flows fr2 =>
+            cases ht1 : checkSeq sigs r
+                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
+            | flows fr1 => exact absurd ht1 (hnotail fr1)
+            | reject s1 why1 =>
+                have h2 := ihtail _ hwj
+                rw [ht1, ht2] at h2
+                exact False.elim h2
+        | reject s2 why2 =>
+            cases ht1 : checkSeq sigs r
+                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
+            | flows fr1 => exact absurd ht1 (hnotail fr1)
+            | reject s1 why1 =>
+                simp only [checkLoopIter, hbody, hb2, hneu, hneu2, hst, hstable2,
+                  ht2, ht1, resCongr, if_true, ite_eq_left]
+  case case60 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hnotstable
+      ihbody ihiter
+    intro w2 hc
+    cases hb2 : checkSeq sigs r w2 body with
+    | reject s why =>
+        have h2 := ihbody w2 hc
+        rw [hbody, hb2] at h2
+        exact False.elim h2
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihbody w2 hc
+          rw [hbody, hb2] at h2
+          exact h2
+        have hneu2 : worldsStacksEmpty fb2.falls = true := by
+          rw [← worldsStacksEmpty_congr hfb]
+          exact hneu
+        have hwj : worldCongr
+            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
+            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
+          worldCongr_join hc hfb
+        have hns2 : ¬(envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
+            w2.Γ = true) := by
+          intro hcon
+          apply hnotstable
+          refine envStable_of_lookup_eq _ _ (fun x => ?_)
+          have hA : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
+              = tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x := by
+            rw [← hc.1]
+            exact loopJoinEnv_congr_falls (η := w.η) (xs := writes)
+              (fun x' => hc.2.2 x') hfb x
+          have hB : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
+              = tyLookup w.Γ x :=
+            (envStable_lookup_eq _ _ hcon x).trans (hc.2.2 x).symm
+          exact hA.trans hB
+        rw [checkLoopIter, checkLoopIter]
+        simp only [hbody, hb2]
+        rw [if_pos hneu, if_pos hneu2, if_neg hnotstable, if_neg hns2]
+        exact ihiter _ hwj
+  case case61 =>
+    rename_i sigs r w writes body rest site fuel fb hbody hneu ihbody
+    intro w2 hc
+    cases hb2 : checkSeq sigs r w2 body with
+    | reject s why =>
+        rw [checkLoopIter, checkLoopIter]
+        simp only [hbody, hb2]
+        rw [if_neg hneu]
+        exact True.intro
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihbody w2 hc
+          rw [hbody, hb2] at h2
+          exact h2
+        have hneu2 : ¬(worldsStacksEmpty fb2.falls = true) :=
+          fun hcon => hneu (by rw [worldsStacksEmpty_congr hfb]; exact hcon)
+        rw [checkLoopIter, checkLoopIter]
+        simp only [hbody, hb2]
+        rw [if_neg hneu, if_neg hneu2]
+        exact True.intro
+  case case62 =>
+    rename_i ih
+    intro w2 hc
+    rw [checkForList, checkForList]
+    exact ih w2 hc
+  case case63 =>
+    rename_i sigs r w x body rest v vs' s why hblock ihblock
+    intro w2 hc
+    cases hb2 : checkSeq sigs r w2 (.kEval (.const v) :: .kSet x :: body) with
+    | reject s2 why2 =>
+        simp only [checkForList, hblock, hb2, resCongr]
+    | flows fb2 =>
+        have h2 := ihblock _ hc
+        rw [hblock, hb2] at h2
+        exact False.elim h2
+  case case64 =>
+    rename_i sigs r w x body rest v vs' fb hblock ihblock ih
+    intro w2 hc
+    cases hb2 : checkSeq sigs r w2 (.kEval (.const v) :: .kSet x :: body) with
+    | reject s2 why2 =>
+        have h2 := ihblock _ hc
+        rw [hblock, hb2] at h2
+        exact False.elim h2
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihblock _ hc
+          rw [hblock, hb2] at h2
+          exact h2
+        simp only [checkForList, hblock, hb2, resCongr]
+        exact foldl_mergeTC_fallsCongr fb.falls fb2.falls hfb
+          (fun u => checkForList sigs r u x body rest vs')
+          (fun u1 u2 hu => ih u1 u2 hu) noFlows noFlows True.intro
+/-- THE CLOSEDNESS LEMMA: at a STABILIZED join, the join round at
+    the joined world is closed. The stability makes w and its
+    joined world worldCongruent; the complete resCongruence layer
+    transfers the body's verdict and gives fallsCongruent falls;
+    loopJoinEnv_congr_falls then gives lookup agreement of the two
+    join rounds — the joined world's round reproduces the stable
+    join. This is the invariant-closure step of the fuel
+    dominations. -/
+theorem join_round_closed (sigs : SigTable) (r : Ty) (w : World)
+    (body : List Instr) (writes : List «String»)
+    (fb : Flows) (hbody : checkSeq sigs r w body = TCResult.flows fb)
+    (hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
+      = Bool.true) :
+    ∃ fbj : Flows,
+      checkSeq sigs r
+        { η := w.η,
+          Γ := loopJoinEnv w.η w.Γ fb.falls writes,
+          σ := w.σ }
+        body = TCResult.flows fbj
+      ∧ ∀ (x : «String»),
+          tyLookup (loopJoinEnv w.η
+            (loopJoinEnv w.η w.Γ fb.falls writes) fbj.falls writes) x
+            = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
+  have hwj : worldCongr w
+      { η := w.η,
+        Γ := loopJoinEnv w.η w.Γ fb.falls writes,
+        σ := w.σ } :=
+    ⟨rfl, rfl, fun x =>
+      (envStable_lookup_eq
+        (Γ' := loopJoinEnv w.η w.Γ fb.falls writes) (Γ := w.Γ) hst x).symm⟩
+  have hres := checkSeq_resCongr sigs r w body
+    { η := w.η,
+      Γ := loopJoinEnv w.η w.Γ fb.falls writes,
+      σ := w.σ }
+    hwj
+  rw [hbody] at hres
+  cases hresj : checkSeq sigs r
+      { η := w.η,
+        Γ := loopJoinEnv w.η w.Γ fb.falls writes,
+        σ := w.σ }
+      body with
+  | reject s why =>
+      rw [hresj] at hres
+      exact (hres : False).elim
+  | flows fbj =>
+      rw [hresj] at hres
+      refine ⟨fbj, rfl, ?_⟩
+      exact loopJoinEnv_congr_falls
+        (envStable_lookup_eq
+          (Γ' := loopJoinEnv w.η w.Γ fb.falls writes) (Γ := w.Γ) hst)
+        (fallsCongr_symm hres)
+
+-- (case60's toolkit continues)
+
+/-- A total lookup agreement gives envStable (the local copy —
+    the congruence layer's envStable_of_lookup_eq comes later in
+    the file). -/
+theorem envStable_of_lookupEq {Γ' Γ : TyEnv}
+    (h : ∀ (x : «String»), tyLookup Γ' x = tyLookup Γ x) :
+    envStable Γ' Γ = true := by
+  unfold envStable
+  refine List.all_eq_true.mpr ?_
+  intro p hp
+  simp only [List.mem_append] at hp
+  rcases hp with hp | hp
+  · obtain ⟨x, t⟩ := p
+    show (tyLookup Γ' x == tyLookup Γ x) = true
+    rw [h x]
+    simp
+  · obtain ⟨x, t⟩ := p
+    show (tyLookup Γ' x == tyLookup Γ x) = true
+    rw [h x]
+    simp
+
+/-- fallsCongr's membership transfer: a fall of the left list has
+    a congruent partner in the right. -/
+theorem fallsCongr_mem : ∀ (fs1 fs2 : Worlds), fallsCongr fs1 fs2 →
+    ∀ (v' : World), v' ∈ fs1 → ∃ (v : World), v ∈ fs2 ∧ worldCongr v' v := by
+  intro fs1
+  induction fs1 with
+  | nil => intro fs2 h v' hv'; exact absurd hv' (by simp)
+  | cons u1 fs1' ih =>
+      intro fs2 h v' hv'
+      cases fs2 with
+      | nil => exact absurd h (by simp [fallsCongr])
+      | cons u2 fs2' =>
+          obtain ⟨hc, hfs⟩ := h
+          rcases List.mem_cons.mp hv' with rfl | hm
+          · exact ⟨u2, List.mem_cons_self .., hc⟩
+          · obtain ⟨v, hv, hcv⟩ := ih fs2' hfs v' hm
+            exact ⟨v, List.mem_cons_of_mem _ hv, hcv⟩
+
+/-- specLeR transfers across a resCongruent LEFT result: the
+    escape survives (the resCongr keeps the verdicts aligned) and
+    the falls' coverage transfers by the worldCongr-to-worldLe
+    left-transfer. -/
+theorem specLeR_resCongr_left {A' A B : TCResult} (h : resCongr A' A)
+    (hle : specLeR A B) : specLeR A' B := by
+  cases B with
+  | reject s why => exact True.intro
+  | flows fb =>
+      cases A' with
+      | reject s' why' => exact Or.inl ⟨s', why', rfl⟩
+      | flows f' =>
+          cases A with
+          | reject s why => exact absurd h (by simp [resCongr])
+          | flows f =>
+              cases hle with
+              | inl hrej => exact absurd hrej (by simp)
+              | inr hspec =>
+                  refine Or.inr ?_
+                  refine fun v' hv' => ?_
+                  obtain ⟨v, hv, hcv⟩ := fallsCongr_mem _ _ h v' hv'
+                  obtain ⟨u, hu, hle2⟩ := hspec v hv
+                  refine ⟨u, hu, ?_⟩
+                  exact worldLe_lookupCongr_left
+                    (fun x => hcv.2.2 x) hcv.2.1 hcv.1 hle2
+
+/-- The exit-maps' congruence: congruent tail verdicts give
+    congruent exit-maps (the resCongr reads the falls only). -/
+theorem exit_map_resCongr {sigs : SigTable} {r : Ty} {wa wb : World}
+    {rest : List Instr} {fba fbb : Flows}
+    (h : resCongr (checkSeq sigs r wa rest) (checkSeq sigs r wb rest)) :
+    resCongr
+      (match checkSeq sigs r wa rest with
+       | .flows fr' => .flows
+           { exits := fba.exits || fr'.exits
+           , throws := fba.throws || fr'.throws
+           , falls := fr'.falls
+           , assumes := fba.assumes ++ fr'.assumes }
+       | res => res)
+      (match checkSeq sigs r wb rest with
+       | .flows fr'' => .flows
+           { exits := fbb.exits || fr''.exits
+           , throws := fbb.throws || fr''.throws
+           , falls := fr''.falls
+           , assumes := fbb.assumes ++ fr''.assumes }
+       | res => res) := by
+  cases ha : checkSeq sigs r wa rest with
+  | reject s why =>
+      rw [ha] at h
+      cases hb : checkSeq sigs r wb rest with
+      | reject s2 why2 => exact True.intro
+      | flows fb2 =>
+          rw [hb] at h
+          exact absurd h (by simp [resCongr])
+  | flows fa =>
+      rw [ha] at h
+      cases hb : checkSeq sigs r wb rest with
+      | reject s2 why2 =>
+          rw [hb] at h
+          exact absurd h (by simp [resCongr])
+      | flows fb =>
+          rw [hb] at h
+          exact h
+
+set_option maxHeartbeats 4000000 in
 theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List Instr)
     (hsc : sigParamsClosed sigs) :
     ∀ (w' : World), worldLe w' w →
       specLe (checkSeq sigs r w' seq) (checkSeq sigs r w seq) := by
   induction sigs, r, w, seq using checkSeq.induct
-  case motive2 => rename_i sigs r w writes body rest site fuel; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLe (checkLoopIter sigs r w' writes body rest site fuel) (checkLoopIter sigs r w writes body rest site fuel) : Prop)
+  case motive2 => rename_i sigs r w writes body rest site fuel; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLeR (checkLoopIter sigs r w' writes body rest site fuel) (checkLoopIter sigs r w writes body rest site fuel) : Prop)
   case motive3 => rename_i sigs r w x body rest elems; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLe (checkForList sigs r w' x body rest elems) (checkForList sigs r w x body rest elems) : Prop)
   case case1 =>
     rename_i sigs r w
@@ -14839,7 +16306,19 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                       | anyValue cc' =>
                           cases cc' with
                           | list =>
-                              exact specLe_merge (ih2 hsc _ hw0) (ih1 hsc _ hanyT)
+                              -- THE DESIGN-FUEL LIFT: the motive2 is now the
+                              -- relaxed specLeR (the strict loop motive is
+                              -- FALSE at universal fuel — see
+                              -- StrictMotiveCounterexample), so ih1 gives
+                              -- specLeR. The kForStart-merge needs the STRICT
+                              -- specLe at the DESIGN fuel: the refined's loop
+                              -- must not reject while the coarse's flows.
+                              -- That is the FuelSufficient bridge (the
+                              -- rounds-growth argument: the design fuel
+                              -- suffices at ANY world) + the reject-
+                              -- propagation. The named obligation
+                              -- (issue: for-each SR).
+                              sorry
                           | undef | null | bool | num | str | obj _ | desc =>
                               exact absurd (atomCov_tmoves hac) (by simp [tmovesV])
                       | complN _ | complT | desc _ | notPresent =>
@@ -15036,33 +16515,33 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
               exact False.elim (by rw [ht'] at hit; exact hit)
           | flows fr' =>
               rw [ht'] at hit
-              exact hit
+              exact Or.inr hit
         · rw [if_neg hst']
-          -- THE FUEL DOMINATION (IterBelowExit's instance). NOTE THE
-          -- MOTIVE2 DESIGN ISSUE discovered here: the STRICT specLe
-          -- motive at the UNIVERSAL fuel is FALSE at fuel+1 = 1: the
-          -- w'-round-1 unstable (the refined's join legitimately takes
-          -- more rounds — its smaller bindings make the gen-part stick
-          -- out) sends the LHS to the recursion at fuel = 0, which
-          -- REJECTS ("loop invariant did not stabilize"), while the
-          -- coarse exits with the merged flows — and specLe (reject)
-          -- (flows) is False by definition. The motive2 must be the
-          -- RELAXED specLeR (the reject-escape: a reject is a correct
-          -- more-precise verdict, exactly the relaxed layer's reading)
-          -- for the loop; the checkSeq-level stays strict because the
-          -- kForStart-merge absorbs the escape (the merge's falls are
-          -- the append: a rejecting iter contributes no falls, and the
-          -- tail-part's domination carries the pointwise cover).
-          -- With the relaxed motive2 the fuel-domination is provable
-          -- by fuel-induction (0: Or.inl; the recursion: the IH at
-          -- the round-world, whose worldLe-below-the-stable-join
-          -- invariant is preserved by loopJoin_worldLe + the body's
-          -- falls-domination; the stable-exit: the tail's domination
-          -- at the joined worlds) — needs the body-domination at the
-          -- J-world (join_round_closed's fbj) as the induction's
-          -- hypothesis shape. The named domination obligation
-          -- (issue: for-each SR).
-          sorry
+          -- THE FUEL DOMINATION (IterBelowExit's instance) — PROVEN:
+          -- iter_below_exit. The motive2 is the RELAXED specLeR (the
+          -- strict loop motive is FALSE at universal fuel: the
+          -- refined's join legitimately takes more rounds, and its
+          -- fuel-exhaustion reject is a correct more-precise verdict
+          -- — the escape). The rounds stay below the stable join
+          -- (loopJoin_worldLe + the stable lookup-congruence), so the
+          -- fuel-induction closes; the refined's round-world is
+          -- dominated by the coarse's EXIT verdict.
+          have hwprem : worldLe
+              { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } w := by
+            refine worldLe_lookupCongr
+              (w2 := { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }) (w3 := w)
+              (fun x => envStable_lookup_eq
+                (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ hstable x) rfl rfl hwj
+          have hib := iter_below_exit sigs r writes body rest site w fb hbody
+            hstable
+            (fun w'' hw'' => ih2 hsc w'' hw'')
+            (fun w'' hw'' => ih1 hsc w'' hw'')
+            fuel { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } hwprem
+          have hr2 : checkSeq sigs r
+              { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest
+              = TCResult.flows fr := hrest
+          rw [hr2] at hib
+          exact hib
   case case59 =>
     intro hsc w' hw
     rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
@@ -15107,11 +16586,82 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
         by_cases hst' : envStable
             (loopJoinEnv w'.η w'.Γ fb'.falls writes) w'.Γ = true
         · rw [if_pos hst']
-          -- THE FUEL DOMINATION (ExitAboveIter's instance): the refined
-          -- has EXITED at its stabilized join while the coarse still
-          -- ITERATES from its join world. The named domination
-          -- obligation (issue: for-each SR).
-          sorry
+          -- THE FUEL DOMINATION (ExitAboveIter's instance) — via the
+          -- CLOSEDNESS: the refined's iteration from its OWN stable
+          -- join exits immediately (join_round_closed — the round at
+          -- the joined world reproduces the join), so the refined's
+          -- exit-map is resCongruent to that iteration; the motive2 IH
+          -- at (Wr ≤ Wc) then transfers (specLeR_resCongr_left).
+          cases hfuel : fuel with
+          | zero =>
+              show specLeR
+                (match checkSeq sigs r
+                    { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } rest with
+                 | .flows fr' => .flows
+                     { exits := fb'.exits || fr'.exits
+                     , throws := fb'.throws || fr'.throws
+                     , falls := fr'.falls
+                     , assumes := fb'.assumes ++ fr'.assumes }
+                 | res => res)
+                (checkLoopIter sigs r
+                    { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } writes
+                    body rest site 0)
+              rw [checkLoopIter]
+              exact True.intro
+          | succ fuel' =>
+              obtain ⟨fbj, hbodyj, hlk⟩ := join_round_closed sigs r w' body writes
+                fb' hb' hst'
+              have hbodyj' : checkSeq sigs r
+                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } body
+                  = TCResult.flows fbj := hbodyj
+              have hcongr' : worldCongr w'
+                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } :=
+                ⟨rfl, rfl, fun x => (envStable_lookup_eq _ _ hst' x).symm⟩
+              have hresc := checkSeq_resCongr sigs r w' body
+                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } hcongr'
+              rw [hb', hbodyj'] at hresc
+              have hneuj : worldsStacksEmpty fbj.falls = true := by
+                rw [← worldsStacksEmpty_congr hresc]
+                exact hneu'
+              have hstrr : envStable
+                  (loopJoinEnv w'.η
+                    (loopJoinEnv w'.η w'.Γ fb'.falls writes) fbj.falls writes)
+                  (loopJoinEnv w'.η w'.Γ fb'.falls writes) = true :=
+                envStable_of_lookupEq hlk
+              have hiter : checkLoopIter sigs r
+                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes }
+                  writes body rest site (fuel' + 1)
+                  = (match checkSeq sigs r
+                      { { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } with
+                        Γ := loopJoinEnv w'.η
+                            (loopJoinEnv w'.η w'.Γ fb'.falls writes) fbj.falls writes }
+                        rest with
+                    | .flows fr'' => .flows
+                        { exits := fbj.exits || fr''.exits
+                        , throws := fbj.throws || fr''.throws
+                        , falls := fr''.falls
+                        , assumes := fbj.assumes ++ fr''.assumes }
+                    | res => res) := by
+                simp only [checkLoopIter, hbodyj', hneuj, hstrr, ite_true]
+                rfl
+              have hcongrr : worldCongr
+                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes }
+                  { { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } with
+                    Γ := loopJoinEnv w'.η
+                        (loopJoinEnv w'.η w'.Γ fb'.falls writes) fbj.falls writes } :=
+                ⟨rfl, rfl, fun x => (hlk x).symm⟩
+              have hresc2 := checkSeq_resCongr sigs r
+                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } rest
+                  { { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } with
+                    Γ := loopJoinEnv w'.η
+                        (loopJoinEnv w'.η w'.Γ fb'.falls writes) fbj.falls writes }
+                  hcongrr
+              have hib := ih1 hsc
+                { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } hwj
+              rw [hfuel] at hib
+              refine specLeR_resCongr_left ?_ hib
+              rw [hiter]
+              exact exit_map_resCongr hresc2
         · rw [if_neg hst']
           exact ih1 hsc _ hwj
   case case61 =>
@@ -15337,7 +16887,6 @@ theorem SR_kRet (sigs : SigTable) (reg : AOReg) (η : HeapCallableTy) (s : FM) (
                       = machineRet sigs (⟨cstmts, cenv, ceval, cret⟩ :: fs1) :=
                     machineRet_cons_congr rfl
                   exact h2.trans (h1.symm.trans hpre.2.2.2.2)
-
 
 theorem frameTyped_kEval_nat {sigs : SigTable} {r : Ty} {n : Nat} {rest : List Instr}
     {env : Env} {eval : List JSValue} {ret : «String»}
@@ -18936,1221 +20485,3 @@ theorem SR_kIMeth_badArity (sigs : SigTable) (reg : AOReg)
     only; step1's worlds come out of step1_eta itself). This is the
     body-level fact the loop-iteration covariance needs (the falls'
     envCov cast to the join's eta — LoopFuel's BodyEtaPreserved). -/
-
-/-- worldCongr is symmetric. -/
-theorem worldCongr_symm {w1 w2 : World} (h : worldCongr w1 w2) : worldCongr w2 w1 :=
-  ⟨h.1.symm, h.2.1.symm, fun x => (h.2.2 x).symm⟩
-
-/-- fallsCongr is symmetric. -/
-theorem fallsCongr_symm : ∀ {fs1 fs2 : Worlds}, fallsCongr fs1 fs2 →
-    fallsCongr fs2 fs1 := by
-  intro fs1
-  induction fs1 with
-  | nil =>
-      intro fs2 h
-      cases fs2 with
-      | nil => exact True.intro
-      | cons u fs => exact absurd h (by simp [fallsCongr])
-  | cons u fs ih =>
-      intro fs2 h
-      cases fs2 with
-      | nil => exact absurd h (by simp [fallsCongr])
-      | cons u' fs' =>
-          obtain ⟨hu, hfs⟩ := h
-          exact ⟨worldCongr_symm hu, ih hfs⟩
-
-/-- envStable from the global lookup agreement (the guard
-    transfer for the congruence cases). -/
-theorem envStable_of_lookup_eq (Γ' Γ : TyEnv)
-    (h : ∀ x, tyLookup Γ' x = tyLookup Γ x) : envStable Γ' Γ = Bool.true := by
-  unfold envStable
-  refine List.all_eq_true.mpr ?_
-  intro p _
-  obtain ⟨x', t'⟩ := p
-  show (tyLookup Γ' x' == tyLookup Γ x') = true
-  rw [h x']
-  simp
-
-/-- worldsStacksEmpty transfers over fallsCongr (the pointwise
-    sigma-equalities). -/
-theorem worldsStacksEmpty_congr : ∀ {fs1 fs2 : Worlds}, fallsCongr fs1 fs2 →
-    worldsStacksEmpty fs1 = worldsStacksEmpty fs2 := by
-  intro fs1
-  induction fs1 with
-  | nil =>
-      intro fs2 h
-      cases fs2 with
-      | nil => rfl
-      | cons u fs => exact absurd h (by simp [fallsCongr])
-  | cons u fs ih =>
-      intro fs2 h
-      cases fs2 with
-      | nil => exact absurd h (by simp [fallsCongr])
-      | cons u' fs' =>
-          obtain ⟨⟨hη, hσ, hΓ⟩, hfs⟩ := h
-          show (u.σ.length == 0 && worldsStacksEmpty fs) =
-            (u'.σ.length == 0 && worldsStacksEmpty fs')
-          rw [hσ, ih hfs]
-
-/-- The OLD join's lookup congruence (genericJoinEnv: the binding
-    is the constant anyT, so the ws do not matter — only the Γ
-    fallback and the xs-heads do; the same case analysis as
-    worldCongr_bind). -/
-theorem genericJoinEnv_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
-    {ws1 ws2 : Worlds} {xs : List «String»}
-    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
-    ∀ (x : «String»), tyLookup (genericJoinEnv η Γ1 ws1 xs) x
-      = tyLookup (genericJoinEnv η Γ2 ws2 xs) x := by
-  intro x
-  unfold genericJoinEnv genericJoinBinding
-  rw [tyLookup_append, tyLookup_append]
-  cases hl : tyLookup (xs.map fun y => (y, anyT)) x with
-  | none => exact hΓ x
-  | some t => rfl
-
-/-- envGenericStable transfers over lookup agreement (the binding
-    is the constant anyT; the comparison reads the Γ through
-    lookupTyOrAbsent). -/
-theorem envGenericStable_congr {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
-    {ws1 ws2 : Worlds} {xs : List «String»}
-    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x) :
-    envGenericStable η Γ1 ws1 xs = envGenericStable η Γ2 ws2 xs := by
-  unfold envGenericStable genericJoinBinding
-  have hfun : (fun x => (anyT == lookupTyOrAbsent Γ1 x)) =
-      (fun x => (anyT == lookupTyOrAbsent Γ2 x)) := by
-    funext x
-    rw [lookupTyOrAbsent, lookupTyOrAbsent, hΓ x]
-  rw [hfun]
-
-theorem checkRepeatWhileCore_resCongr {sigs : SigTable} {r : Ty}
-    {w1 w2 : World} {c : Expr} {body rest : List Instr}
-    {entryTy1 entryTy2 : Option Ty}
-    {be1 be2 bi1 bi2 : TCResult}
-    {te1 te2 : Unit → TCResult} {ti1 ti2 : Unit → TCResult}
-    (hc : worldCongr w1 w2)
-    (het : entryTy1 = entryTy2)
-    (hbe : resCongr be1 be2)
-    (hbi : resCongr bi1 bi2)
-    (hti : resCongr (ti1 ()) (ti2 ())) :
-    resCongr (checkRepeatWhileCore sigs r w1 c body rest entryTy1
-        be1 bi1 te1 ti1)
-      (checkRepeatWhileCore sigs r w2 c body rest entryTy2
-        be2 bi2 te2 ti2) := by
-  unfold checkRepeatWhileCore
-  rw [hc.2.1]
-  cases hσ : w2.σ with
-  | nil =>
-      rw [het]
-      cases het2 : entryTy2 with
-      | none => exact True.intro
-      | some t =>
-          try dsimp only
-          cases htm : tmoves t [.anyValue .bool] with
-          | false => exact True.intro
-          | true =>
-              try dsimp only
-              cases hbeq : be1 with
-              | reject s why =>
-                  cases hbe2 : be2 with
-                  | reject s2 why2 => exact True.intro
-                  | flows f2 =>
-                      rw [hbeq, hbe2] at hbe
-                      exact (hbe : False).elim
-              | flows fb1 =>
-                  cases hbe2 : be2 with
-                  | reject s2 why2 =>
-                      rw [hbeq, hbe2] at hbe
-                      exact (hbe : False).elim
-                  | flows fb2 =>
-                      rw [hbeq, hbe2] at hbe
-                      have hfs : fallsCongr fb1.falls fb2.falls := hbe
-                      try dsimp only
-                      have hneuEq : worldsStacksEmpty fb2.falls
-                          = worldsStacksEmpty fb1.falls :=
-                        (worldsStacksEmpty_congr hfs).symm
-                      rw [hneuEq]
-                      cases hneu : worldsStacksEmpty fb1.falls with
-                      | false => exact True.intro
-                      | true =>
-                          try dsimp only
-                          have hη2 : w2.η = w1.η := hc.1.symm
-                          rw [hη2]
-                          have hJΓ : ∀ x, tyLookup
-                              (genericJoinEnv w1.η w1.Γ fb1.falls (instrsWrites body)) x
-                              = tyLookup
-                                (genericJoinEnv w1.η w2.Γ fb2.falls (instrsWrites body)) x :=
-                            genericJoinEnv_congr (Γ1 := w1.Γ) (Γ2 := w2.Γ)
-                              (ws1 := fb1.falls) (ws2 := fb2.falls) (xs := instrsWrites body)
-                              hc.2.2
-                          have htyEq : typeOfE sigs
-                              (genericJoinEnv w1.η w1.Γ fb1.falls (instrsWrites body)) c
-                              = typeOfE sigs
-                                (genericJoinEnv w1.η w2.Γ fb2.falls (instrsWrites body)) c :=
-                            typeOfE_congr sigs hJΓ c
-                          rw [htyEq]
-                          cases hty : typeOfE sigs
-                              (genericJoinEnv w1.η w2.Γ fb2.falls (instrsWrites body)) c with
-                          | none => exact True.intro
-                          | some tj =>
-                              try dsimp only
-                              cases htm2 : tmoves tj [.anyValue .bool] with
-                              | false => exact True.intro
-                              | true =>
-                                  try dsimp only
-                                  cases hbieq : bi1 with
-                                  | reject s why =>
-                                      cases hbi2 : bi2 with
-                                      | reject s2 why2 => exact True.intro
-                                      | flows f2 =>
-                                          rw [hbieq, hbi2] at hbi
-                                          exact (hbi : False).elim
-                                  | flows fj1 =>
-                                      cases hbi2 : bi2 with
-                                      | reject s2 why2 =>
-                                          rw [hbieq, hbi2] at hbi
-                                          exact (hbi : False).elim
-                                      | flows fj2 =>
-                                          rw [hbieq, hbi2] at hbi
-                                          have hfjs : fallsCongr fj1.falls fj2.falls := hbi
-                                          try dsimp only
-                                          have hcond :
-                                              (worldsStacksEmpty fj2.falls &&
-                                                envGenericStable w1.η
-                                                  (genericJoinEnv w1.η w2.Γ fb2.falls
-                                                    (instrsWrites body)) fj2.falls
-                                                  (instrsWrites body))
-                                              = (worldsStacksEmpty fj1.falls &&
-                                                envGenericStable w1.η
-                                                  (genericJoinEnv w1.η w1.Γ fb1.falls
-                                                    (instrsWrites body)) fj1.falls
-                                                  (instrsWrites body)) := by
-                                            have hsw : worldsStacksEmpty fj2.falls
-                                              = worldsStacksEmpty fj1.falls :=
-                                              worldsStacksEmpty_congr (fallsCongr_symm hfjs)
-                                            rw [hsw]
-                                            rw [envGenericStable_congr
-                                              (Γ1 := genericJoinEnv w1.η w1.Γ fb1.falls
-                                                (instrsWrites body))
-                                              (Γ2 := genericJoinEnv w1.η w2.Γ fb2.falls
-                                                (instrsWrites body))
-                                              (ws1 := fj1.falls) (ws2 := fj2.falls)
-                                              (xs := instrsWrites body) hJΓ]
-                                          rw [hcond]
-                                          cases hgc : worldsStacksEmpty fj1.falls &&
-                                              envGenericStable w1.η
-                                                (genericJoinEnv w1.η w1.Γ fb1.falls
-                                                  (instrsWrites body)) fj1.falls
-                                              (instrsWrites body) with
-                                          | false => exact True.intro
-                                          | true =>
-                                              try dsimp only
-                                              cases hbot : boolOnlyTrue tj with
-                                              | true => exact True.intro
-                                              | false =>
-                                                  cases hfr1 : ti1 () with
-                                                  | reject s2 why2 =>
-                                                      cases hfr2 : ti2 () with
-                                                      | reject s3 why3 => exact True.intro
-                                                      | flows fr2 =>
-                                                          rw [hfr1, hfr2] at hti
-                                                          exact (hti : False).elim
-                                                  | flows fr1 =>
-                                                      cases hfr2 : ti2 () with
-                                                      | reject s3 why3 =>
-                                                          rw [hfr1, hfr2] at hti
-                                                          exact (hti : False).elim
-                                                      | flows fr2 =>
-                                                          rw [hfr1, hfr2] at hti
-                                                          exact hti
-  | cons t σ' => exact True.intro
-
-/-- boolBranchTC's congruence: the per-atom dispatch (the boolean
-    atoms merge; the others reject identically). -/
-theorem boolBranchTC_resCongr {site : Instr} {ts : Ty}
-    {tr1 tr2 fr1 fr2 : TCResult}
-    (htr : resCongr tr1 tr2) (hfr : resCongr fr1 fr2) :
-    resCongr (boolBranchTC site ts tr1 fr1) (boolBranchTC site ts tr2 fr2) := by
-  have key : ∀ (l : Ty), ∀ (acc1 acc2 : TCResult), resCongr acc1 acc2 →
-      resCongr
-        (l.foldl (fun acc a => mergeTC acc
-          (match a with
-           | .isValue (.boolean Bool.true) => tr1
-           | .isValue (.boolean Bool.false) => fr1
-           | .anyValue .bool => mergeTC tr1 fr1
-           | _ => .reject site "loop verdict is not boolean")) acc1)
-        (l.foldl (fun acc a => mergeTC acc
-          (match a with
-           | .isValue (.boolean Bool.true) => tr2
-           | .isValue (.boolean Bool.false) => fr2
-           | .anyValue .bool => mergeTC tr2 fr2
-           | _ => .reject site "loop verdict is not boolean")) acc2) := by
-    intro l
-    induction l with
-    | nil => intro acc1 acc2 hacc; exact hacc
-    | cons a l ih =>
-        intro acc1 acc2 hacc
-        refine ih _ _ (mergeTC_resCongr hacc ?_)
-        cases a with
-        | isValue vv =>
-            cases vv with
-            | boolean b =>
-                cases b with
-                | true => exact htr
-                | false => exact hfr
-            | undefined | null | number _ | str _ | obj _
-            | descV _ | compl _ _ | listV _ => exact True.intro
-        | anyValue cc =>
-            cases cc with
-            | bool => exact mergeTC_resCongr htr hfr
-            | undef | null | num | str | list | obj _ | desc => exact True.intro
-        | complN _ | complT | desc _ | notPresent => exact True.intro
-  exact key ts vacOk vacOk True.intro
-
-/-- checkRepeatWhileAux's congruence. -/
-theorem checkRepeatWhileAux_resCongr {sigs : SigTable} {r : Ty}
-    {w1 w2 : World} {c : Expr} {body rest : List Instr}
-    {entryTy1 entryTy2 : Option Ty}
-    {be1 be2 bi1 bi2 : TCResult}
-    {te1 te2 ti1 ti2 : Unit → TCResult}
-    (hc : worldCongr w1 w2) (het : entryTy1 = entryTy2)
-    (hbe : resCongr be1 be2) (hbi : resCongr bi1 bi2)
-    (hti : resCongr (ti1 ()) (ti2 ()))
-    (hte : resCongr (te1 ()) (te2 ())) :
-    resCongr (checkRepeatWhileAux sigs r w1 c body rest entryTy1 be1 bi1 te1 ti1)
-      (checkRepeatWhileAux sigs r w2 c body rest entryTy2 be2 bi2 te2 ti2) := by
-  unfold checkRepeatWhileAux
-  rw [het, hc.2.1]
-  cases hσ : w2.σ with
-  | nil =>
-      cases het2 : entryTy2 with
-      | none => exact True.intro
-      | some t =>
-          try dsimp only
-          have hη2 : w2.η = w1.η := hc.1.symm
-          rw [hη2]
-          cases htm : tmoves (normalizeTy w1.η t) [.anyValue .bool] with
-          | false => exact True.intro
-          | true =>
-              try dsimp only
-              exact boolBranchTC_resCongr
-                (checkRepeatWhileCore_resCongr hc rfl hbe hbi hti)
-                hte
-  | cons t σ' => exact True.intro
-
-/-- checkRepeatTestAux's congruence. -/
-theorem checkRepeatTestAux_resCongr {sigs : SigTable} {r : Ty}
-    {w1 w2 : World} {c : Expr} {body rest : List Instr} {ts : Ty}
-    {be1 be2 bi1 bi2 : TCResult}
-    {te1 te2 ti1 ti2 : Unit → TCResult}
-    (hc : worldCongr w1 w2)
-    (hbe : resCongr be1 be2) (hbi : resCongr bi1 bi2)
-    (hti : resCongr (ti1 ()) (ti2 ()))
-    (hte : resCongr (te1 ()) (te2 ())) :
-    resCongr (checkRepeatTestAux sigs r w1 c body rest ts be1 bi1 te1 ti1)
-      (checkRepeatTestAux sigs r w2 c body rest ts be2 bi2 te2 ti2) := by
-  unfold checkRepeatTestAux
-  have hη2 : w2.η = w1.η := hc.1.symm
-  rw [hη2]
-  have htyEq : typeOfE sigs w1.Γ c = typeOfE sigs w2.Γ c :=
-    typeOfE_congr sigs hc.2.2 c
-  rw [htyEq]
-  cases hty : typeOfE sigs w2.Γ c with
-  | none =>
-      exact boolBranchTC_resCongr
-        (checkRepeatWhileCore_resCongr hc rfl hbe hbi hti) hte
-  | some t =>
-      exact boolBranchTC_resCongr
-        (checkRepeatWhileCore_resCongr hc rfl hbe hbi hti) hte
-
-/-- The falls-varying join congruence (the SR-native form, on the
-    checker's inline join bodies): lookup-agreeing envs and
-    pointwise-congruent falls give lookup-agreeing joins. This is
-    what the loop-congruence cases need (the two sides' body-falls
-    differ). The filterMap-matching elaboration needs a dedicated
-    pass — the LoopFuel-native version (on the factored
-    joinBinding) is PROVEN; this form is the named obligation. -/
-theorem loopJoinEnv_congr_falls {η : HeapCallableTy} {Γ1 Γ2 : TyEnv}
-    {fs1 fs2 : Worlds} {xs : List «String»}
-    (hΓ : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x)
-    (hfs : fallsCongr fs1 fs2) :
-    ∀ (x : «String»), tyLookup (loopJoinEnv η Γ1 fs1 xs) x
-      = tyLookup (loopJoinEnv η Γ2 fs2 xs) x := by
-  have hcoll : ∀ (y : «String»), (List.flatMap (fun u =>
-      match tyLookup u.Γ y with
-      | some t => [t]
-      | none => []) fs1) =
-    (List.flatMap (fun u =>
-      match tyLookup u.Γ y with
-      | some t => [t]
-      | none => []) fs2) :=
-    fun y => fallsCongr_collects hfs y
-  intro x
-  unfold loopJoinEnv
-  induction xs with
-  | nil => simp only; exact hΓ x
-  | cons y ys ih =>
-      have hbind : (VTy.notPresent :: (tyLookup Γ1 y).getD [] ++
-          generalizeTy η ((List.flatMap (fun u =>
-            match tyLookup u.Γ y with
-            | some t => [t]
-            | none => []) fs1).flatten)) =
-        (VTy.notPresent :: (tyLookup Γ2 y).getD [] ++
-          generalizeTy η ((List.flatMap (fun u =>
-            match tyLookup u.Γ y with
-            | some t => [t]
-            | none => []) fs2).flatten)) := by
-        rw [hΓ y, hcoll y]
-      simp only [List.filterMap, List.cons_append]
-      show tyLookup ((y, eraseDups (VTy.notPresent :: (tyLookup Γ1 y).getD [] ++
-            generalizeTy η ((List.flatMap (fun u =>
-              match tyLookup u.Γ y with
-              | some t => [t]
-              | none => []) fs1).flatten)))
-            :: (ys.filterMap (fun y =>
-                some (y, eraseDups (VTy.notPresent :: (tyLookup Γ1 y).getD [] ++
-                  generalizeTy η ((List.flatMap (fun u =>
-                    match tyLookup u.Γ y with
-                    | some t => [t]
-                    | none => []) fs1).flatten))))) ++ Γ1) x
-          = tyLookup ((y, eraseDups (VTy.notPresent :: (tyLookup Γ2 y).getD [] ++
-            generalizeTy η ((List.flatMap (fun u =>
-              match tyLookup u.Γ y with
-              | some t => [t]
-              | none => []) fs2).flatten)))
-            :: (ys.filterMap (fun y =>
-                some (y, eraseDups (VTy.notPresent :: (tyLookup Γ2 y).getD [] ++
-                  generalizeTy η ((List.flatMap (fun u =>
-                    match tyLookup u.Γ y with
-                    | some t => [t]
-                    | none => []) fs2).flatten))))) ++ Γ2) x
-      rw [hbind]
-      show (if y == x then some _ else tyLookup (_ ++ Γ1) x)
-         = (if y == x then some _ else tyLookup (_ ++ Γ2) x)
-      cases hyx : y == x with
-      | true => rfl
-      | false => exact ih
-
-/-- The join worlds are congruent: same eta/sigma, the joins
-    lookup-agree (the falls-varying join congruence). -/
-theorem worldCongr_join {w1 w2 : World} {fs1 fs2 : Worlds}
-    {writes : List «String»} (hc : worldCongr w1 w2)
-    (hfs : fallsCongr fs1 fs2) :
-    worldCongr { w1 with Γ := loopJoinEnv w1.η w1.Γ fs1 writes }
-              { w2 with Γ := loopJoinEnv w2.η w2.Γ fs2 writes } := by
-  refine ⟨hc.1, hc.2.1, ?_⟩
-  intro x
-  rw [← hc.1]
-  exact loopJoinEnv_congr_falls (fun x' => hc.2.2 x') hfs x
-
-set_option maxHeartbeats 4000000 in
-/-- THE checkSeq congruence: at worldCongruent worlds, the verdicts
-    agree and the falls are pointwise congruent. This is the
-    closedness/domination route's core (the fuel dominations' same-
-    shape worlds) and the relational strengthening of the eta layer. -/
-theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List Instr) :
-    ∀ (w2 : World), worldCongr w1 w2 →
-      resCongr (checkSeq sigs r w1 seq) (checkSeq sigs r w2 seq) := by
-  induction sigs, r, w1, seq using checkSeq.induct
-  case motive2 => rename_i sigs r w1 writes body rest site fuel; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkLoopIter sigs r w1 writes body rest site fuel) (checkLoopIter sigs r w2 writes body rest site fuel) : Prop)
-  case motive3 => rename_i sigs r w1 x body rest elems; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkForList sigs r w1 x body rest elems) (checkForList sigs r w2 x body rest elems) : Prop)
-  case case1 =>
-    rename_i sigs r w
-    intro w2 hc
-    simp only [checkSeq, fallsCongr]
-    exact ⟨hc, True.intro⟩
-  case case2 =>
-    rename_i sigs r w tail ts σ' hσ htm
-    intro w2 hc
-    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
-    simp only [checkSeq, hσ, hσ2, htm]
-    exact True.intro
-  case case3 =>
-    rename_i sigs r w tail ts σ' hσ htm
-    intro w2 hc
-    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
-    simp only [checkSeq, hσ, hσ2, htm]
-    exact True.intro
-  case case4 =>
-    rename_i sigs r w tail hσ
-    intro w2 hc
-    have hσ2 : w2.σ = [] := hc.2.1 ▸ hσ
-    simp only [checkSeq, hσ, hσ2, resCongr]
-  case case5 =>
-    rename_i sigs r w t e rest hσ
-    intro w2 hc
-    have hσ2 : w2.σ = [] := hc.2.1 ▸ hσ
-    simp only [checkSeq, hσ, hσ2, resCongr]
-  case case6 =>
-    rename_i sigs r w t e rest ts σ' hσ ih2 ih1
-    intro w2 hc
-    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
-    simp only [checkSeq, hσ, hσ2, resCongr]
-    refine foldl_mergeTC_resCongr ts
-      (fun a =>
-        match a with
-        | .isValue (.boolean Bool.true) =>
-            checkSeq sigs r { w with σ := σ' } (t ++ rest)
-        | .isValue (.boolean Bool.false) =>
-            checkSeq sigs r { w with σ := σ' } (e ++ rest)
-        | .anyValue .bool =>
-            mergeTC (checkSeq sigs r { w with σ := σ' } (t ++ rest))
-              (checkSeq sigs r { w with σ := σ' } (e ++ rest))
-        | _ => .reject (.kIte t e) "kIte: verdict is not boolean")
-      (fun a =>
-        match a with
-        | .isValue (.boolean Bool.true) =>
-            checkSeq sigs r { w2 with σ := σ' } (t ++ rest)
-        | .isValue (.boolean Bool.false) =>
-            checkSeq sigs r { w2 with σ := σ' } (e ++ rest)
-        | .anyValue .bool =>
-            mergeTC (checkSeq sigs r { w2 with σ := σ' } (t ++ rest))
-              (checkSeq sigs r { w2 with σ := σ' } (e ++ rest))
-        | _ => .reject (.kIte t e) "kIte: verdict is not boolean") vacOk ?_
-    intro a ha
-    cases a with
-    | isValue bv =>
-        cases bv with
-        | boolean b =>
-            cases b with
-            | true => exact ih2 _ (worldCongr_sigma_update hc σ')
-            | false => exact ih1 _ (worldCongr_sigma_update hc σ')
-        | undefined | null | listV _ | number _ | str _ | obj _
-        | descV _ | compl _ _ => exact True.intro
-    | anyValue c =>
-        cases c with
-        | bool =>
-            exact mergeTC_resCongr (ih2 _ (worldCongr_sigma_update hc σ'))
-              (ih1 _ (worldCongr_sigma_update hc σ'))
-        | _ => exact True.intro
-    | complN _ | complT | desc _ | notPresent => exact True.intro
-  case case7 =>
-    rename_i sigs r w x rest hnone ih
-    intro w2 hc
-    have hnone2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hnone
-    simp only [checkSeq, hnone, hnone2, resCongr]
-    exact ih _ (worldCongr_push hc _)
-  case case8 =>
-    rename_i sigs r w x rest S hsome ih
-    intro w2 hc
-    have hsome2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hsome
-    simp only [checkSeq, hsome, hsome2, resCongr]
-    exact forkTC_congr (split1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
-  case case9 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case10 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case11 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case12 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case13 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case14 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case15 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case16 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case17 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case18 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case19 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case20 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case21 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case22 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case23 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case24 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case25 =>
-    rename_i hguard ih
-    intro w2 hc
-    rw [checkSeq, checkSeq, if_pos hguard, if_pos hguard]
-    exact ih w2 hc
-  case case26 =>
-    rename_i hguard hnone
-    intro w2 hc
-    have hnone2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hnone
-    simp only [checkSeq, if_neg hguard, hnone, hnone2, resCongr]
-  case case27 =>
-    rename_i sigs r w b f x rest hnot S hsome ih
-    intro w2 hc
-    have hsome2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hsome
-    simp only [checkSeq, if_neg hnot, hsome, hsome2, resCongr]
-    exact markThrow_resCongr (ih _ (worldCongr_push_eta hc (by rw [hc.1])))
-  case case28 =>
-    rename_i sigs r w c body rest ih4 ih3 ih2 ih1
-    intro w2 hc
-    have het : typeOfE sigs w.Γ c = typeOfE sigs w2.Γ c :=
-      typeOfE_congr sigs (fun x => hc.2.2 x) c
-    have hbe := ih4 w2 hc
-    have hJΓ : ∀ x, tyLookup
-        (genericJoinEnv w.η w.Γ
-          (match checkSeq sigs r w body with
-           | TCResult.flows fb => fb.falls
-           | TCResult.reject site why => []) (instrsWrites body)) x
-        = tyLookup
-          (genericJoinEnv w2.η w2.Γ
-            (match checkSeq sigs r w2 body with
-             | TCResult.flows fb => fb.falls
-             | TCResult.reject site why => []) (instrsWrites body)) x :=
-      genericJoinEnv_congr (Γ1 := w.Γ) (Γ2 := w2.Γ)
-        (ws1 := match checkSeq sigs r w body with
-          | TCResult.flows fb => fb.falls
-          | TCResult.reject site why => [])
-        (ws2 := match checkSeq sigs r w2 body with
-          | TCResult.flows fb => fb.falls
-          | TCResult.reject site why => [])
-        (xs := instrsWrites body) (fun x => hc.2.2 x)
-    have hJ : worldCongr
-        { η := w.η,
-          Γ :=
-            genericJoinEnv w.η w.Γ
-              (match checkSeq sigs r w body with
-              | TCResult.flows fb => fb.falls
-              | TCResult.reject site why => [])
-              (instrsWrites body),
-          σ := w.σ }
-        { η := w2.η,
-          Γ :=
-            genericJoinEnv w2.η w2.Γ
-              (match checkSeq sigs r w2 body with
-              | TCResult.flows fb => fb.falls
-              | TCResult.reject site why => [])
-              (instrsWrites body),
-          σ := w2.σ } :=
-      ⟨hc.1, hc.2.1, hJΓ⟩
-    simp only [checkSeq]
-    refine markThrow_resCongr (checkRepeatWhileAux_resCongr hc het hbe
-      (ih3
-        { η := w2.η,
-          Γ :=
-            genericJoinEnv w2.η w2.Γ
-              (match checkSeq sigs r w2 body with
-              | TCResult.flows fb => fb.falls
-              | TCResult.reject site why => [])
-              (instrsWrites body),
-          σ := w2.σ }
-        hJ)
-      (ih1
-        { η := w2.η,
-          Γ :=
-            genericJoinEnv w2.η w2.Γ
-              (match checkSeq sigs r w2 body with
-              | TCResult.flows fb => fb.falls
-              | TCResult.reject site why => [])
-              (instrsWrites body),
-          σ := w2.σ }
-        hJ)
-      (ih2 w2 hc))
-  case case29 =>
-    rename_i hnone
-    intro w2 hc
-    have hnone2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hnone
-    simp only [checkSeq, hnone, hnone2, resCongr]
-  case case30 =>
-    rename_i sigs r w rest hsome ih
-    intro w2 hc
-    have hsome2 := typeOfE_congr _ (fun x => hc.2.2 x) _ ▸ hsome
-    simp only [checkSeq, hsome, hsome2, resCongr]
-    exact markThrow_resCongr (ih _ (worldCongr_push_eta hc (by rw [hc.1])))
-  case case31 =>
-    rename_i sigs r w x rest f b dec hsome ih
-    intro w2 hc
-    have hsome2 : predDecide w2.η f = some dec := hc.1 ▸ hsome
-    simp only [checkSeq, hsome, hsome2, resCongr]
-    exact forkTC_congr (splitP1Und_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
-  case case32 =>
-    rename_i sigs r w x rest f b hdec hnone
-    intro w2 hc
-    have hnone2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hnone
-    have hdec2 : predDecide w2.η f = none := hc.1 ▸ hdec
-    simp only [checkSeq, hdec, hdec2, hnone, hnone2, resCongr]
-  case case33 =>
-    rename_i x rest f b hdec S hsome ih
-    intro w2 hc
-    have hsome2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hsome
-    have hdec2 : predDecide w2.η f = none := hc.1 ▸ hdec
-    simp only [checkSeq, hdec, hdec2, hsome, hsome2, resCongr]
-    exact ih _ (worldCongr_push hc _)
-  case case34 =>
-    rename_i sigs r w x rest dec hsome ih
-    intro w2 hc
-    simp only [checkSeq, hsome, resCongr]
-    exact forkTC_congr (splitP1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
-  case case35 =>
-    rename_i sigs r w x rest hdec hnone
-    intro w2 hc
-    have hdec2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hdec
-    simp only [checkSeq, hdec, hdec2, hnone, resCongr]
-  case case36 =>
-    rename_i sigs r w x rest S hlook hdec ih
-    intro w2 hc
-    have hlook2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hlook
-    simp only [checkSeq, hdec, hlook, hlook2, resCongr]
-    exact ih _ (worldCongr_push hc _)
-  case case37 =>
-    rename_i sigs r w x rest dec hsome ih
-    intro w2 hc
-    simp only [checkSeq, hsome, resCongr]
-    exact forkTC_congr (splitP1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
-  case case38 =>
-    rename_i sigs r w x rest hdec hnone
-    intro w2 hc
-    have hdec2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hdec
-    simp only [checkSeq, hdec, hdec2, hnone, resCongr]
-  case case39 =>
-    rename_i sigs r w x rest S hlook hdec ih
-    intro w2 hc
-    have hlook2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hlook
-    simp only [checkSeq, hdec, hlook, hlook2, resCongr]
-    exact ih _ (worldCongr_push hc _)
-  case case40 =>
-    rename_i sigs r w x p rest ps htest hpred hnormal hthrow ih
-    intro w2 hc
-    simp only [checkSeq, htest, resCongr]
-    exact forkTC_congr (split1_congr hc) (fun {u1 u2} hu => ih u1 u2 hu)
-  case case41 =>
-    rename_i sigs r w x p rest htest hlook hpred hnormal hthrow
-    intro w2 hc
-    have hlook2 : tyLookup w2.Γ x = none := hc.2.2 x ▸ hlook
-    simp only [checkSeq, htest, hlook, hlook2, resCongr]
-  case case42 =>
-    rename_i sigs r w x p rest htest S hlook hpred hnormal hthrow ih
-    intro w2 hc
-    have hlook2 : tyLookup w2.Γ x = some S := hc.2.2 x ▸ hlook
-    simp only [checkSeq, htest, hlook, hlook2, resCongr]
-    exact ih _ (worldCongr_push hc _)
-  case case43 =>
-    rename_i sigs r w c body rest hpop
-    intro w2 hc
-    have hpop2 : popTy [VTy.anyValue Ctor.bool] w2.σ = none := hc.2.1 ▸ hpop
-    simp only [checkSeq, hpop, hpop2, resCongr]
-  case case44 =>
-    rename_i sigs r w c body rest hpop hnil
-    intro w2 hc
-    have hpop2 : popTy [VTy.anyValue Ctor.bool] w2.σ = some [] := hc.2.1 ▸ hpop
-    have hnil2 : w2.σ = [] := hc.2.1 ▸ hnil
-    simp only [checkSeq, hpop, hpop2, hnil, hnil2, resCongr]
-    exact True.intro
-  case case45 =>
-    rename_i sigs r w c body rest hpop ts σ' hσ w₀ ih5 ih4 ih3 ih2 ih1
-    intro w2 hc
-    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
-    have hpop' : popTy [.anyValue .bool] (ts :: σ') = some [] := hσ ▸ hpop
-    have hc0 : worldCongr
-        { η := w.η, Γ := w.Γ, σ := σ' }
-        { η := w2.η, Γ := w2.Γ, σ := σ' } :=
-      ⟨hc.1, rfl, hc.2.2⟩
-    have hJΓ : ∀ x, tyLookup
-        (genericJoinEnv w₀.η w₀.Γ
-          (match checkSeq sigs r w₀ body with
-          | TCResult.flows fb => fb.falls
-          | TCResult.reject site why => []) (instrsWrites body)) x
-        = tyLookup
-          (genericJoinEnv w2.η w2.Γ
-            (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
-            | TCResult.flows fb => fb.falls
-            | TCResult.reject site why => []) (instrsWrites body)) x :=
-      genericJoinEnv_congr (Γ1 := w₀.Γ) (Γ2 := w2.Γ)
-        (ws1 := match checkSeq sigs r w₀ body with
-          | TCResult.flows fb => fb.falls
-          | TCResult.reject site why => [])
-        (ws2 := match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
-          | TCResult.flows fb => fb.falls
-          | TCResult.reject site why => [])
-        (xs := instrsWrites body) (fun x => hc.2.2 x)
-    have hJ : worldCongr
-        { η := w₀.η,
-          Γ :=
-            genericJoinEnv w₀.η w₀.Γ
-              (match checkSeq sigs r w₀ body with
-              | TCResult.flows fb => fb.falls
-              | TCResult.reject site why => [])
-              (instrsWrites body),
-          σ := w₀.σ }
-        { η := w2.η,
-          Γ :=
-            genericJoinEnv w2.η w2.Γ
-              (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
-              | TCResult.flows fb => fb.falls
-              | TCResult.reject site why => [])
-              (instrsWrites body),
-          σ := σ' } :=
-      ⟨hc.1, rfl, hJΓ⟩
-    simp only [checkSeq, hσ, hσ2, hpop']
-    refine checkRepeatTestAux_resCongr hc0 ?_ ?_ ?_ ?_
-    · exact ih5
-        { η := w2.η, Γ := w2.Γ, σ := σ' }
-        hc0
-    · exact ih3
-        { η := w2.η,
-          Γ :=
-            genericJoinEnv w2.η w2.Γ
-              (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
-              | TCResult.flows fb => fb.falls
-              | TCResult.reject site why => [])
-              (instrsWrites body),
-          σ := σ' }
-        hJ
-    · exact ih1
-        { η := w2.η,
-          Γ :=
-            genericJoinEnv w2.η w2.Γ
-              (match checkSeq sigs r { η := w2.η, Γ := w2.Γ, σ := σ' } body with
-              | TCResult.flows fb => fb.falls
-              | TCResult.reject site why => [])
-              (instrsWrites body),
-          σ := σ' }
-        hJ
-    · exact ih2
-        { η := w2.η, Γ := w2.Γ, σ := σ' }
-        hc0
-  case case46 =>
-    rename_i sigs r w c body rest hpop
-    intro w2 hc
-    have hpop2 := hc.2.1 ▸ hpop
-    simp only [checkSeq, hpop, hpop2, resCongr]
-  case case47 =>
-    rename_i sigs r w x body rest hpop
-    intro w2 hc
-    have hpop2 : popA (.anyValue Ctor.list) w2.σ = none := hc.2.1 ▸ hpop
-    simp only [checkSeq, hpop, hpop2, resCongr]
-  case case48 =>
-    rename_i sigs r w x body rest hpop ts σ' hσ w₀ ih3 ih2 ih1
-    intro w2 hc
-    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
-    have hpop' : popA (VTy.anyValue Ctor.list) (ts :: σ') = some [] := hσ ▸ hpop
-    simp only [checkSeq, hpop', hσ, hσ2, resCongr]
-    refine foldl_mergeTC_resCongr ts
-      (fun a =>
-        match a with
-        | .isValue (.listV vs) =>
-            checkForList sigs r { w with σ := [] } x body rest vs
-        | .anyValue .list =>
-            mergeTC (checkSeq sigs r { w with σ := [] } rest)
-              (checkLoopIter sigs r { w with σ := [], Γ := (x, anyT) :: w.Γ }
-                (x :: instrsWrites body) body rest (.kForStart x body)
-                ((x :: instrsWrites body).length * 16 + 8))
-        | _ => .reject (.kForStart x body) "for-each over a non-list")
-      (fun a =>
-        match a with
-        | .isValue (.listV vs) =>
-            checkForList sigs r { w2 with σ := [] } x body rest vs
-        | .anyValue .list =>
-            mergeTC (checkSeq sigs r { w2 with σ := [] } rest)
-              (checkLoopIter sigs r { w2 with σ := [], Γ := (x, anyT) :: w2.Γ }
-                (x :: instrsWrites body) body rest (.kForStart x body)
-                ((x :: instrsWrites body).length * 16 + 8))
-        | _ => .reject (.kForStart x body) "for-each over a non-list") vacOk ?_
-    intro a ha
-    cases a with
-    | isValue bv =>
-        cases bv with
-        | listV vs => exact ih3 _ _ (worldCongr_sigma_update hc [])
-        | undefined | null | boolean _ | number _ | str _ | obj _
-        | descV _ | compl _ _ => exact True.intro
-    | anyValue c =>
-        cases c with
-        | list =>
-            exact mergeTC_resCongr (ih2 _ (worldCongr_sigma_update hc []))
-              (ih1 _ (worldCongr_bind x anyT (worldCongr_sigma_update hc [])))
-        | _ => exact True.intro
-    | complN _ | complT | desc _ | notPresent => exact True.intro
-  case case49 =>
-    rename_i hpop hnil
-    intro w2 hc
-    have hpop2 : popA (VTy.anyValue Ctor.list) w2.σ = some [] := hc.2.1 ▸ hpop
-    have hnil2 : w2.σ = [] := hc.2.1 ▸ hnil
-    simp only [checkSeq, hpop, hpop2, hnil, hnil2, resCongr]
-    exact True.intro
-  case case50 =>
-    rename_i sigs r w x body rest hpop
-    intro w2 hc
-    have hpop2 := hc.2.1 ▸ hpop
-    simp only [checkSeq, hpop, hpop2, resCongr]
-  case case51 =>
-    rename_i sigs r w x elems body rest ih
-    intro w2 hc
-    rw [checkSeq, checkSeq]
-    exact ih w2 hc
-  case case52 =>
-    rename_i sigs r w rest hσ
-    intro w2 hc
-    have hσ2 : w2.σ = [] := hc.2.1 ▸ hσ
-    simp only [checkSeq, hσ, hσ2, resCongr]
-  case case53 =>
-    rename_i sigs r w rest ts σ' hσ ih1
-    intro w2 hc
-    have hσ2 : w2.σ = ts :: σ' := hc.2.1 ▸ hσ
-    simp only [checkSeq, hσ, hσ2, resCongr]
-    refine foldl_mergeTC_resCongr ts
-      (fun a =>
-        match a with
-        | .isValue (.boolean Bool.true) =>
-            checkSeq sigs r { w with σ := σ' } rest
-        | .isValue (.boolean Bool.false) | .anyValue .bool =>
-            markDebt "assert obligation not discharged"
-              (checkSeq sigs r { w with σ := σ' } rest)
-        | _ => .reject .kAssert "assert: verdict is not boolean")
-      (fun a =>
-        match a with
-        | .isValue (.boolean Bool.true) =>
-            checkSeq sigs r { w2 with σ := σ' } rest
-        | .isValue (.boolean Bool.false) | .anyValue .bool =>
-            markDebt "assert obligation not discharged"
-              (checkSeq sigs r { w2 with σ := σ' } rest)
-        | _ => .reject .kAssert "assert: verdict is not boolean") vacOk ?_
-    intro a ha
-    cases a with
-    | isValue bv =>
-        cases bv with
-        | boolean b =>
-            cases b with
-            | true => exact ih1 _ (worldCongr_sigma_update hc σ')
-            | false => exact markDebt_resCongr (ih1 _ (worldCongr_sigma_update hc σ'))
-        | undefined | null | listV _ | number _ | str _ | obj _
-        | descV _ | compl _ _ => exact True.intro
-    | anyValue c =>
-        cases c with
-        | bool => exact markDebt_resCongr (ih1 _ (worldCongr_sigma_update hc σ'))
-        | _ => exact True.intro
-    | complN _ | complT | desc _ | notPresent => exact True.intro
-  case case54 =>
-    rename_i hstep
-    intro w2 hc
-    simp only [checkSeq, hstep]
-    cases hs2 : step1 _ _ w2 with
-    | none => simp only [hs2, resCongr]
-    | some ws2 =>
-        exact absurd (step1_congr hc) (by
-          rw [hstep, hs2]
-          simp [optWorldsCongr])
-  case case55 =>
-    rename_i hstep ih
-    intro w2 hc
-    simp only [checkSeq, hstep]
-    cases hs2 : step1 _ _ w2 with
-    | none =>
-        exact absurd (step1_congr hc) (by
-          rw [hstep, hs2]
-          simp [optWorldsCongr])
-    | some ws2 =>
-        exact forkTC_congr (fallsCongr_of_step1_congr hc hstep hs2)
-          (fun {u1 u2} hu => ih u1 u2 hu)
-  case case56 =>
-    intro w2 hc
-    simp only [checkLoopIter, resCongr]
-  case case57 =>
-    rename_i hbody ih
-    intro w2 hc
-    simp only [checkLoopIter, hbody]
-    cases hb2 : checkSeq _ _ w2 _ with
-    | reject s2 why2 => simp only [hb2, resCongr]
-    | flows fb =>
-        have h2 := ih w2 hc
-        rw [hbody, hb2] at h2
-        exact False.elim h2
-  case case58 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hstable fr
-      htail ihbody ihtail
-    intro w2 hc
-    cases hb2 : checkSeq sigs r w2 body with
-    | reject s why =>
-        have h2 := ihbody w2 hc
-        rw [hbody, hb2] at h2
-        exact False.elim h2
-    | flows fb2 =>
-        have hfb : fallsCongr fb.falls fb2.falls := by
-          have h2 := ihbody w2 hc
-          rw [hbody, hb2] at h2
-          exact h2
-        have hneu2 : worldsStacksEmpty fb2.falls = true := by
-          rw [← worldsStacksEmpty_congr hfb]
-          exact hneu
-        have hwj : worldCongr
-            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
-            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
-          worldCongr_join hc hfb
-        cases ht2 : checkSeq sigs r
-            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } rest with
-        | reject s2 why2 =>
-            have h2 := ihtail _ hwj
-            rw [htail, ht2] at h2
-            exact False.elim h2
-        | flows fr2 =>
-            have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
-              hstable
-            have hstable2 : envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
-                w2.Γ = true := by
-              refine envStable_of_lookup_eq _ _ (fun x => ?_)
-              have hA : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
-                  = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
-                rw [hc.1]
-                exact loopJoinEnv_congr_falls (η := w2.η) (xs := writes)
-                  (fun x' => (hc.2.2 x').symm) (fallsCongr_symm hfb) x
-              have hB : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
-                  = tyLookup w2.Γ x :=
-                (envStable_lookup_eq _ _ hst x).trans (hc.2.2 x)
-              exact hA.trans hB
-            have hfall : fallsCongr fr.falls fr2.falls := by
-              have h2 := ihtail _ hwj
-              rw [htail, ht2] at h2
-              exact h2
-            have htt : checkSeq sigs r
-                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest = .flows fr :=
-              htail
-            have hfall : fallsCongr fr.falls fr2.falls := by
-              have h2 := ihtail _ hwj
-              rw [htail, ht2] at h2
-              exact h2
-            simp only [checkLoopIter, hbody, hb2, hneu, hneu2, hst, hstable2, htt,
-              ht2, resCongr, if_true, ite_eq_left]
-            exact hfall
-  case case59 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hstable hnotail
-      ihbody ihtail
-    intro w2 hc
-    cases hb2 : checkSeq sigs r w2 body with
-    | reject s why =>
-        have h2 := ihbody w2 hc
-        rw [hbody, hb2] at h2
-        exact False.elim h2
-    | flows fb2 =>
-        have hfb : fallsCongr fb.falls fb2.falls := by
-          have h2 := ihbody w2 hc
-          rw [hbody, hb2] at h2
-          exact h2
-        have hneu2 : worldsStacksEmpty fb2.falls = true := by
-          rw [← worldsStacksEmpty_congr hfb]
-          exact hneu
-        have hwj : worldCongr
-            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
-            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
-          worldCongr_join hc hfb
-        have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
-          hstable
-        have hstable2 : envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
-            w2.Γ = true := by
-          refine envStable_of_lookup_eq _ _ (fun x => ?_)
-          have hA : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
-              = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
-            rw [hc.1]
-            exact loopJoinEnv_congr_falls (η := w2.η) (xs := writes)
-              (fun x' => (hc.2.2 x').symm) (fallsCongr_symm hfb) x
-          have hB : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
-              = tyLookup w2.Γ x :=
-            (envStable_lookup_eq _ _ hst x).trans (hc.2.2 x)
-          exact hA.trans hB
-        cases ht2 : checkSeq sigs r
-            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } rest with
-        | flows fr2 =>
-            cases ht1 : checkSeq sigs r
-                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
-            | flows fr1 => exact absurd ht1 (hnotail fr1)
-            | reject s1 why1 =>
-                have h2 := ihtail _ hwj
-                rw [ht1, ht2] at h2
-                exact False.elim h2
-        | reject s2 why2 =>
-            cases ht1 : checkSeq sigs r
-                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
-            | flows fr1 => exact absurd ht1 (hnotail fr1)
-            | reject s1 why1 =>
-                simp only [checkLoopIter, hbody, hb2, hneu, hneu2, hst, hstable2,
-                  ht2, ht1, resCongr, if_true, ite_eq_left]
-  case case60 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hnotstable
-      ihbody ihiter
-    intro w2 hc
-    cases hb2 : checkSeq sigs r w2 body with
-    | reject s why =>
-        have h2 := ihbody w2 hc
-        rw [hbody, hb2] at h2
-        exact False.elim h2
-    | flows fb2 =>
-        have hfb : fallsCongr fb.falls fb2.falls := by
-          have h2 := ihbody w2 hc
-          rw [hbody, hb2] at h2
-          exact h2
-        have hneu2 : worldsStacksEmpty fb2.falls = true := by
-          rw [← worldsStacksEmpty_congr hfb]
-          exact hneu
-        have hwj : worldCongr
-            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
-            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
-          worldCongr_join hc hfb
-        have hns2 : ¬(envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
-            w2.Γ = true) := by
-          intro hcon
-          apply hnotstable
-          refine envStable_of_lookup_eq _ _ (fun x => ?_)
-          have hA : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
-              = tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x := by
-            rw [← hc.1]
-            exact loopJoinEnv_congr_falls (η := w.η) (xs := writes)
-              (fun x' => hc.2.2 x') hfb x
-          have hB : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
-              = tyLookup w.Γ x :=
-            (envStable_lookup_eq _ _ hcon x).trans (hc.2.2 x).symm
-          exact hA.trans hB
-        rw [checkLoopIter, checkLoopIter]
-        simp only [hbody, hb2]
-        rw [if_pos hneu, if_pos hneu2, if_neg hnotstable, if_neg hns2]
-        exact ihiter _ hwj
-  case case61 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu ihbody
-    intro w2 hc
-    cases hb2 : checkSeq sigs r w2 body with
-    | reject s why =>
-        rw [checkLoopIter, checkLoopIter]
-        simp only [hbody, hb2]
-        rw [if_neg hneu]
-        exact True.intro
-    | flows fb2 =>
-        have hfb : fallsCongr fb.falls fb2.falls := by
-          have h2 := ihbody w2 hc
-          rw [hbody, hb2] at h2
-          exact h2
-        have hneu2 : ¬(worldsStacksEmpty fb2.falls = true) :=
-          fun hcon => hneu (by rw [worldsStacksEmpty_congr hfb]; exact hcon)
-        rw [checkLoopIter, checkLoopIter]
-        simp only [hbody, hb2]
-        rw [if_neg hneu, if_neg hneu2]
-        exact True.intro
-  case case62 =>
-    rename_i ih
-    intro w2 hc
-    rw [checkForList, checkForList]
-    exact ih w2 hc
-  case case63 =>
-    rename_i sigs r w x body rest v vs' s why hblock ihblock
-    intro w2 hc
-    cases hb2 : checkSeq sigs r w2 (.kEval (.const v) :: .kSet x :: body) with
-    | reject s2 why2 =>
-        simp only [checkForList, hblock, hb2, resCongr]
-    | flows fb2 =>
-        have h2 := ihblock _ hc
-        rw [hblock, hb2] at h2
-        exact False.elim h2
-  case case64 =>
-    rename_i sigs r w x body rest v vs' fb hblock ihblock ih
-    intro w2 hc
-    cases hb2 : checkSeq sigs r w2 (.kEval (.const v) :: .kSet x :: body) with
-    | reject s2 why2 =>
-        have h2 := ihblock _ hc
-        rw [hblock, hb2] at h2
-        exact False.elim h2
-    | flows fb2 =>
-        have hfb : fallsCongr fb.falls fb2.falls := by
-          have h2 := ihblock _ hc
-          rw [hblock, hb2] at h2
-          exact h2
-        simp only [checkForList, hblock, hb2, resCongr]
-        exact foldl_mergeTC_fallsCongr fb.falls fb2.falls hfb
-          (fun u => checkForList sigs r u x body rest vs')
-          (fun u1 u2 hu => ih u1 u2 hu) noFlows noFlows True.intro
-/-- THE CLOSEDNESS LEMMA: at a STABILIZED join, the join round at
-    the joined world is closed. The stability makes w and its
-    joined world worldCongruent; the complete resCongruence layer
-    transfers the body's verdict and gives fallsCongruent falls;
-    loopJoinEnv_congr_falls then gives lookup agreement of the two
-    join rounds — the joined world's round reproduces the stable
-    join. This is the invariant-closure step of the fuel
-    dominations. -/
-theorem join_round_closed (sigs : SigTable) (r : Ty) (w : World)
-    (body : List Instr) (writes : List «String»)
-    (fb : Flows) (hbody : checkSeq sigs r w body = TCResult.flows fb)
-    (hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
-      = Bool.true) :
-    ∃ fbj : Flows,
-      checkSeq sigs r
-        { η := w.η,
-          Γ := loopJoinEnv w.η w.Γ fb.falls writes,
-          σ := w.σ }
-        body = TCResult.flows fbj
-      ∧ ∀ (x : «String»),
-          tyLookup (loopJoinEnv w.η
-            (loopJoinEnv w.η w.Γ fb.falls writes) fbj.falls writes) x
-            = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
-  have hwj : worldCongr w
-      { η := w.η,
-        Γ := loopJoinEnv w.η w.Γ fb.falls writes,
-        σ := w.σ } :=
-    ⟨rfl, rfl, fun x =>
-      (envStable_lookup_eq
-        (Γ' := loopJoinEnv w.η w.Γ fb.falls writes) (Γ := w.Γ) hst x).symm⟩
-  have hres := checkSeq_resCongr sigs r w body
-    { η := w.η,
-      Γ := loopJoinEnv w.η w.Γ fb.falls writes,
-      σ := w.σ }
-    hwj
-  rw [hbody] at hres
-  cases hresj : checkSeq sigs r
-      { η := w.η,
-        Γ := loopJoinEnv w.η w.Γ fb.falls writes,
-        σ := w.σ }
-      body with
-  | reject s why =>
-      rw [hresj] at hres
-      exact (hres : False).elim
-  | flows fbj =>
-      rw [hresj] at hres
-      refine ⟨fbj, rfl, ?_⟩
-      exact loopJoinEnv_congr_falls
-        (envStable_lookup_eq
-          (Γ' := loopJoinEnv w.η w.Γ fb.falls writes) (Γ := w.Γ) hst)
-        (fallsCongr_symm hres)
