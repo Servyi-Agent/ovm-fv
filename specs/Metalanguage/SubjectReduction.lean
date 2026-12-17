@@ -12798,6 +12798,106 @@ theorem checkRepeatTestAux_list_clean
   | none => exact hcoreN
   | some t => exact hcoreS t
 
+/-- The payloadOf extraction: the outputs are the complN inners. -/
+theorem payloadOf_mem : ∀ (t : Ty) (ps : Ty), payloadOf t = some ps →
+    ∀ a ∈ ps, VTy.complN a ∈ t := by
+  intro t
+  induction t with
+  | nil => intro ps hps; exact absurd hps (by simp [payloadOf])
+  | cons b rest ih =>
+      intro ps hps a ha
+      cases b with
+      | complN p =>
+          cases rest with
+          | nil =>
+              rw [show payloadOf [VTy.complN p] = some [p] from rfl] at hps
+              injection hps with hps2
+              rw [← hps2] at ha
+              rcases List.mem_cons.mp ha with rfl | htl
+              · exact List.mem_cons_self ..
+              · exact absurd htl (by simp)
+          | cons r2 rs =>
+              have heq : payloadOf (VTy.complN p :: r2 :: rs) =
+                  (match payloadOf (r2 :: rs) with
+                   | some psq => some (p :: psq) | none => none) := rfl
+              rw [heq] at hps
+              cases hpr : payloadOf (r2 :: rs) with
+              | none => rw [hpr] at hps; exact absurd hps (by simp)
+              | some ps2 =>
+                  rw [hpr] at hps
+                  injection hps with hps2
+                  rw [← hps2] at ha
+                  rcases List.mem_cons.mp ha with rfl | htl
+                  · exact List.mem_cons_self ..
+                  · exact List.mem_cons_of_mem _ (ih ps2 hpr a htl)
+      | isValue v | anyValue c | desc fs | complT | notPresent =>
+          simp only [payloadOf] at hps
+          exact absurd hps (by simp)
+
+theorem payloadOf_list_clean {t : Ty} {ps : Ty}
+    (h : SlotListClean t) (hps : payloadOf t = some ps) :
+    SlotListClean ps :=
+  fun a ha => h (VTy.complN a) (payloadOf_mem t ps hps a ha)
+
+/-- The payloadsOf extraction: the outputs are the complN inners. -/
+theorem payloadsOf_mem {t : Ty} {a : VTy} (h : a ∈ payloadsOf t) :
+    VTy.complN a ∈ t := by
+  simp only [payloadsOf, List.mem_flatMap] at h
+  rcases h with ⟨b, hb, hba⟩
+  cases b with
+  | complN p =>
+      rcases List.mem_singleton.mp hba with rfl
+      exact hb
+  | isValue v | anyValue c | desc fs | complT | notPresent =>
+      exact absurd hba (by simp)
+
+/-- The bareOf extraction: the outputs are the input's atoms. -/
+theorem bareOf_mem : ∀ (t : Ty) (bt : Ty), bareOf t = some bt →
+    ∀ a ∈ bt, a ∈ t := by
+  intro t
+  induction t with
+  | nil =>
+      intro ps hps a ha
+      injection hps with hps2
+      rw [← hps2] at ha
+      exact absurd ha (by simp)
+  | cons b rest ih =>
+      intro ps hps a ha
+      have heq : bareOf (b :: rest) =
+          (match isBareVTy b with
+           | Bool.true => (bareOf rest).map (fun psq => b :: psq)
+           | Bool.false => none) := rfl
+      rw [heq] at hps
+      cases hb : isBareVTy b with
+      | false => rw [hb] at hps; exact absurd hps (by simp)
+      | true =>
+          rw [hb] at hps
+          cases hbr : bareOf rest with
+          | none => rw [hbr] at hps; exact absurd hps (by simp)
+          | some bt2 =>
+              rw [hbr] at hps
+              change some (b :: bt2) = some ps at hps
+              injection hps with hps2
+              rw [← hps2] at ha
+              rcases List.mem_cons.mp ha with rfl | htl
+              · exact List.mem_cons_self ..
+              · exact List.mem_cons_of_mem _ (ih bt2 hbr a htl)
+
+/-- The completion payload union is clean under the judgement's. -/
+theorem complPayload_list_clean {cs : List Pending} (h : PendingsListClean cs) :
+    SlotListClean (complPayload cs) := by
+  intro a ha
+  simp only [complPayload, List.mem_flatten] at ha
+  rcases ha with ⟨l, hl, hal⟩
+  simp only [List.mem_filterMap] at hl
+  rcases hl with ⟨pend, hpend, hpl⟩
+  cases pend with
+  | normal t =>
+      injection hpl with hpl2
+      rw [← hpl2] at hal
+      exact h (Pending.normal t) hpend a hal
+  | throw => exact absurd hpl (by simp)
+
 set_option maxHeartbeats 4000000 in
 /-- THE LIST-CLEANLINESS PRESERVATION: checkSeq's fall worlds stay
     list-clean (the pushes are the typeOfE-results — the
