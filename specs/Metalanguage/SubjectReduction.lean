@@ -12117,6 +12117,30 @@ theorem anyT_list_clean : SlotListClean anyT := by
   rcases List.mem_map.mp ha with ⟨c, hc, rfl⟩
   exact True.intro
 
+/-- genericJoinEnv's bindings are anyT (clean) appended to Γ. -/
+theorem genericJoinEnv_list_clean {η : HeapCallableTy} {Γ : TyEnv}
+    {ws : Worlds} {xs : List «String»} (hΓ : EnvListClean Γ) :
+    EnvListClean (genericJoinEnv η Γ ws xs) := by
+  intro x t hlk
+  rw [genericJoinEnv, tyLookup_append] at hlk
+  cases hJ : tyLookup (xs.map fun x' => (x', genericJoinBinding η Γ ws xs x')) x with
+  | none => rw [hJ] at hlk; exact hΓ x t hlk
+  | some bind =>
+      rw [hJ] at hlk
+      have hval : bind = anyT := by
+        have hpair : (x, bind) ∈ xs.map fun x' => (x', genericJoinBinding η Γ ws xs x') :=
+          tyLookup_some_mem _ x bind hJ
+        simp only [List.mem_map] at hpair
+        obtain ⟨x', hx', hbx⟩ := hpair
+        injection hbx with hnxeq hbeq
+        have : genericJoinBinding η Γ ws xs x = anyT := rfl
+        exact this ▸ hbeq.symm ▸ rfl
+      rw [hval] at hlk
+      injection hlk with htl
+      intro a ha
+      rw [← htl] at ha
+      exact anyT_list_clean a ha
+
 set_option maxHeartbeats 4000000 in
 /-- THE LIST-CLEANLINESS PRESERVATION: checkSeq's fall worlds stay
     list-clean (the pushes are the typeOfE-results — the
@@ -12510,6 +12534,21 @@ theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
     · exact ih hsig (worldListClean_σ_cons hclean
         (fun a ha => by rcases List.mem_singleton.mp ha with rfl; exact True.intro)) u hu
     all_goals assumption
+  case case27 =>
+    rename_i sigs r w b f x rest hnot S hsome ih
+    intro hclean u hu
+    rw [checkSeq, if_neg hnot, hsome] at hu
+    have hS : S = [VTy.anyValue Ctor.bool] := by
+      rw [typeOfE] at hsome
+      split at hsome
+      · exact (Option.some.inj hsome).symm
+      · exact absurd hsome (by simp)
+    subst hS
+    exact markThrow_list_clean sigs (Expr.isBoolVal b (Expr.call f [Expr.nv x])) _
+      (ih hsig (worldListClean_σ_cons hclean
+        (by intro a ha
+            rcases List.mem_singleton.mp (by exact ha : a ∈ [VTy.anyValue Ctor.bool]) with rfl
+            exact True.intro))) u hu
   case case53 =>
     rename_i sigs r w rest ts σ' hσ ih1
     intro hclean u hu
