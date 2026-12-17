@@ -12898,6 +12898,416 @@ theorem complPayload_list_clean {cs : List Pending} (h : PendingsListClean cs) :
       exact h (Pending.normal t) hpend a hal
   | throw => exact absurd hpl (by simp)
 
+theorem typeOfE_list_clean (sigs : SigTable) (hsig : SigTableListClean sigs)
+    (Γ : TyEnv) (hΓ : EnvListClean Γ)
+    (hlit : ∀ (v : JSValue), AtomClean (typeOfV v)) :
+    ∀ (e : Expr) (S : Ty), typeOfE sigs Γ e = some S → SlotListClean S := by
+  intro e
+  induction e using typeOfE.induct
+  case sigs => exact sigs
+  case Γ => exact Γ
+  case motive1 => exact True
+  case case1 => exact True.intro
+  case case2 => exact True.intro
+  case case3 => exact True.intro
+  case case4 =>
+    rename_i x
+    intro S h
+    rw [typeOfE] at h
+    exact hΓ x S h
+  case case5 =>
+    rename_i n
+    intro S h
+    rw [typeOfE] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case6 =>
+    rename_i vs hp
+    intro S h
+    rw [typeOfE, if_pos hp] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact List.all_eq_true.mp hp
+  case case7 =>
+    rename_i vs hp
+    intro S h
+    rw [typeOfE, if_neg hp] at h
+    exact absurd h (by simp)
+  case case8 =>
+    rename_i v hx
+    intro S h
+    cases v with
+    | listV vs => exact (hx vs rfl).elim
+    | undefined | null | boolean _ | number _ | str _ | obj _
+    | descV _ | compl _ _ =>
+        simp only [typeOfE] at h
+        injection h with h2
+        rw [← h2]
+        intro a ha
+        rcases List.mem_singleton.mp ha with rfl
+        exact hlit _
+  case case9 =>
+    rename_i name
+    intro S h
+    rw [typeOfE] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case10 =>
+    rename_i e
+    intro S h
+    rw [typeOfE] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case11 =>
+    rename_i e
+    intro S h
+    rw [typeOfE] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case12 =>
+    rename_i e
+    intro S h
+    rw [typeOfE] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case13 =>
+    rename_i e ps ht ih
+    intro S h
+    rw [typeOfE, ht] at h
+    exact payloadOf_list_clean (ih ps ht) h
+  case case14 =>
+    rename_i e ht _
+    intro S h
+    rw [typeOfE, ht] at h
+    exact absurd h (by simp)
+  case case15 =>
+    rename_i e ps ht ih
+    intro S h
+    rw [typeOfE, ht] at h
+    dsimp only at h
+    cases hb : bareOf ps with
+    | none => rw [hb] at h; exact absurd h (by simp)
+    | some bt =>
+        rw [hb] at h
+        change some (bt.map VTy.complN) = some S at h
+        injection h with h2
+        rw [← h2]
+        intro a ha
+        rcases List.mem_map.mp ha with ⟨p, hp2, hap⟩
+        rw [← hap]
+        exact ih ps ht p (bareOf_mem ps bt hb p hp2)
+  case case16 =>
+    rename_i e ht _
+    intro S h
+    rw [typeOfE, ht] at h
+    exact absurd h (by simp)
+  case case17 =>
+    rename_i f as ps retj hsf ts hts hcond _
+    intro S h
+    rw [typeOfE, hsf, hts] at h
+    dsimp only at h
+    rw [if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    exact complPayload_list_clean (sigFind_list_clean hsf hsig)
+  case case18 =>
+    rename_i f as ps retj hsf ts hts hcond _
+    intro S h
+    rw [typeOfE, hsf, hts] at h
+    dsimp only at h
+    rw [if_neg hcond] at h
+    exact absurd h (by simp)
+  case case19 =>
+    rename_i f as ps retj hsf hts _
+    intro S h
+    rw [typeOfE, hsf, hts] at h
+    exact absurd h (by simp)
+  case case20 =>
+    rename_i f as hsf
+    intro S h
+    rw [typeOfE, hsf] at h
+    exact absurd h (by simp)
+  case case21 =>
+    rename_i nm recv args k hma hcond ih _
+    intro S h
+    rw [typeOfE, hma] at h
+    dsimp only at h
+    rw [if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    exact complPayload_list_clean (mopResult_pendings_list_clean nm)
+  case case22 =>
+    rename_i nm recv args k hma hcond ih _
+    intro S h
+    rw [typeOfE, hma] at h
+    dsimp only at h
+    rw [if_neg hcond] at h
+    exact absurd h (by simp)
+  case case23 =>
+    rename_i nm recv args hma
+    intro S h
+    rw [typeOfE, hma] at h
+    exact absurd h (by simp)
+  case case24 =>
+    rename_i nm x hv ps1 ht ps hpo ih
+    intro S h
+    rw [typeOfE, if_pos hv, ht] at h
+    simp only [hpo] at h
+    injection h with h2
+    rw [← h2]
+    exact payloadOf_list_clean (ih ps1 ht) hpo
+  case case25 =>
+    rename_i nm x hv ps ht hpo ih
+    intro S h
+    rw [typeOfE, if_pos hv, ht] at h
+    simp only [hpo] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_append.mp ha with h1 | h1
+    · exact ih ps ht (VTy.complN a) (payloadsOf_mem h1)
+    · exact complPayload_list_clean (mopResult_pendings_list_clean nm) a h1
+  case case26 =>
+    rename_i nm x hv ht _
+    intro S h
+    rw [typeOfE, if_pos hv, ht] at h
+    exact absurd h (by simp)
+  case case27 =>
+    rename_i nm x hv hcond _
+    intro S h
+    rw [typeOfE, if_neg hv, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    exact complPayload_list_clean (mopResult_pendings_list_clean nm)
+  case case28 =>
+    rename_i nm x hv hcond _
+    intro S h
+    rw [typeOfE, if_neg hv, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case29 =>
+    rename_i es hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case30 =>
+    rename_i es hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case31 =>
+    rename_i x ps ht hcond _
+    intro S h
+    rw [typeOfE, ht] at h
+    dsimp only at h
+    rw [if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case32 =>
+    rename_i x ps ht h1 h2 _
+    intro S h
+    rw [typeOfE, ht] at h
+    dsimp only at h
+    rw [if_neg h1, if_pos h2] at h
+    injection h with h3
+    rw [← h3]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case33 =>
+    rename_i x ps ht h1 h2 _
+    intro S h
+    rw [typeOfE, ht] at h
+    dsimp only at h
+    rw [if_neg h1, if_neg h2] at h
+    injection h with h3
+    rw [← h3]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case34 =>
+    rename_i x ht _
+    intro S h
+    rw [typeOfE, ht] at h
+    exact absurd h (by simp)
+  case case35 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case36 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case37 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case38 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case39 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case40 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case41 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case42 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case43 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case44 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case45 =>
+    rename_i b x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case46 =>
+    rename_i b x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case47 =>
+    rename_i str x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case48 =>
+    rename_i str x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case49 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case50 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case51 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case52 =>
+    rename_i x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case53 =>
+    rename_i ty x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case54 =>
+    rename_i ty x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+  case case55 =>
+    rename_i name x hcond _
+    intro S h
+    rw [typeOfE, if_pos hcond] at h
+    injection h with h2
+    rw [← h2]
+    intro a ha
+    rcases List.mem_singleton.mp ha with rfl
+    exact True.intro
+  case case56 =>
+    rename_i name x hcond _
+    intro S h
+    rw [typeOfE, if_neg hcond] at h
+    exact absurd h (by simp)
+
 set_option maxHeartbeats 4000000 in
 /-- THE LIST-CLEANLINESS PRESERVATION: checkSeq's fall worlds stay
     list-clean (the pushes are the typeOfE-results — the
@@ -12905,7 +13315,8 @@ set_option maxHeartbeats 4000000 in
     pushes the class; the kUnwrap's payloads are covered by the
     sig table's own cleanliness; the kSets bind clean σ-slots). -/
 theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
-    (seq : List Instr) (hsig : SigTableListClean sigs) :
+    (seq : List Instr) (hsig : SigTableListClean sigs)
+    (hlit : ∀ (v : JSValue), AtomClean (typeOfV v)) :
     WorldListClean w →
     ∀ u ∈ fallsOf (checkSeq sigs r w seq), WorldListClean u := by
   induction sigs, r, w, seq using checkSeq.induct
@@ -13438,13 +13849,22 @@ theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
         (fun v hv => ihrjoin hsig hcleanGJ v hv) v hv2
     · intro v hv2
       exact ihr0 hsig hclean0 v hv2
-  all_goals sorry
+  case case30 =>
+    rename_i sigs r w ex rest n1 n2 n3 n4 n5 n6 n7 n8 n9 n10 n11 n12 n13 n14 n15 n16 n17 n18 S hsome ih
+    intro hclean u hu
+    rw [checkSeq, hsome] at hu
+    · exact markThrow_list_clean _ _ _
+        (ih hsig (worldListClean_σ_cons hclean
+          (normalizeTy_list_clean
+            (typeOfE_list_clean sigs hsig w.Γ hclean.1 hlit ex S hsome)))) u hu
+    all_goals assumption
 
 set_option maxHeartbeats 4000000 in
 /-- THE WORLDS-FIXED INDUCTION, COMPLETE: the checker's fall worlds
     stay atom-fixed — under the sig table's own fixedness (the one
     statement-level hypothesis; every concrete table in the corpus
     satisfies it — their payloads are class atoms). -/
+
 theorem checkSeq_worlds_fixed (sigs : SigTable) (r : Ty) (w : World)
     (seq : List Instr) (hsig : SigTableFixed w.η sigs) :
     WorldAtomsFixed w.η w →
