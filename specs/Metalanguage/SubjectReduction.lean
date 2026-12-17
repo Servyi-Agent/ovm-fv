@@ -11674,11 +11674,40 @@ never violate (they produce the class / the complN-wrapped
 forms). The invariant below is carried through checkSeq's falls
 (the same shape as WorldAtomsFixed). -/
 
-/-- A slot's list atoms carry only anyT-coverable elements. -/
-def SlotListClean (t : Ty) : Prop :=
-  ∀ a ∈ t, match a with
+/-- A single atom's cleanliness: list atoms carry only
+    anyT-coverable elements; complN atoms carry the invariant into
+    their payload (the unwrap/payloadOf paths extract the inner, so
+    the wrap must remember it). -/
+def AtomClean : VTy → Prop
   | .isValue (.listV vs) => ∀ v ∈ vs, tmoves [typeOfV v] anyT = true
+  | .complN p => AtomClean p
   | _ => True
+
+/-- A slot's atoms are clean: list atoms carry only anyT-coverable
+    elements; complN wraps remember their payload's cleanliness. -/
+def SlotListClean (t : Ty) : Prop :=
+  ∀ a ∈ t, AtomClean a
+
+theorem atomClean_slotListClean {a : VTy} (h : AtomClean a) : SlotListClean [a] := by
+  intro z hz
+  rcases List.mem_singleton.mp hz with rfl
+  exact h
+
+/-- The generalize's output is ALWAYS clean: it never emits a bare
+    list atom (the noList), and its complN wraps recurse into
+    images of the same property. -/
+theorem genAtom_out_clean {η : HeapCallableTy} : ∀ (b : VTy),
+    AtomClean (generalizeAtom η b) := by
+  intro b
+  induction b with
+  | isValue v =>
+      cases v with
+      | obj loc => exact True.intro
+      | listV vs => exact True.intro
+      | undefined | null | boolean _ | number _ | str _ | descV _
+      | compl _ _ => exact True.intro
+  | complN p ih => exact ih
+  | anyValue c | desc _ | complT | notPresent => exact True.intro
 
 /-- An environment's bindings' list atoms carry only
     anyT-coverable elements. -/
@@ -11699,31 +11728,6 @@ def PendingsListClean (cs : List Pending) : Prop :=
 
 def SigTableListClean (sigs : SigTable) : Prop :=
   ∀ p ∈ sigs, PendingsListClean p.2.2
-
-/-- A single non-list atom is vacuously clean. -/
-theorem slotListClean_ofNoList {t : Ty}
-    (h : ∀ a ∈ t, ∀ vs : List JSValue, a ≠ .isValue (.listV vs)) :
-    SlotListClean t := by
-  intro a ha
-  cases a with
-  | isValue v =>
-      cases v with
-      | listV vs => exact absurd rfl (h _ ha vs)
-      | undefined | null | boolean _ | number _ | str _ | obj _
-      | descV _ | compl _ _ => exact True.intro
-  | anyValue c | desc _ | complN _ | complT | notPresent => exact True.intro
-
-/-- A single atom's cleanliness: the atom itself satisfies the
-    SlotListClean's match predicate. -/
-def AtomClean (a : VTy) : Prop :=
-  match a with
-  | .isValue (.listV vs) => ∀ v ∈ vs, tmoves [typeOfV v] anyT = true
-  | _ => True
-
-theorem atomClean_slotListClean {a : VTy} (h : AtomClean a) : SlotListClean [a] := by
-  intro z hz
-  rcases List.mem_singleton.mp hz with rfl
-  exact h
 
 /-- The Γ-push of a clean binding preserves EnvListClean. -/
 theorem envListClean_cons {Γ : TyEnv} {x : «String»} {t : Ty}
@@ -11867,37 +11871,29 @@ theorem loopJoinEnv_list_clean {η : HeapCallableTy} {Γ : TyEnv} {falls : World
               have hget : (tyLookup Γ x).getD [] = t2 := by rw [hl]; rfl
               rw [hget] at h3
               exact hΓ x t2 hl a h3
-        · cases a with
-          | isValue v =>
-              cases v with
-              | listV vs =>
-                  rcases (mem_eraseDups (VTy.isValue (JSValue.listV vs)) _).mp h3 with h4
-                  rcases List.mem_map.mp h4 with ⟨b, hb, hab⟩
-                  have hne := genAtom_noList (η := η) b vs
-                  rw [← hab] at hne
-                  exact absurd rfl hne
-              | undefined | null | boolean _ | number _ | str _ | obj _
-              | descV _ | compl _ _ => exact True.intro
-          | anyValue c | desc fs | complN q | complT | notPresent => exact True.intro
+        · rcases List.mem_map.mp ((mem_eraseDups a _).mp h3) with ⟨b, hb, hab⟩
+          rw [← hab]
+          exact genAtom_out_clean b
 /-- normalizeAtom preserves the atom's cleanliness (the obj-lift
     turns values into classes; lists pass through). -/
-theorem normalizeAtom_clean {η : HeapCallableTy} {a : VTy}
-    (h : AtomClean a) : AtomClean (normalizeAtom η a) := by
-  cases a with
+theorem normalizeAtom_clean {η : HeapCallableTy} :
+    ∀ (a : VTy), AtomClean a → AtomClean (normalizeAtom η a) := by
+  intro a
+  induction a with
   | isValue v =>
       cases v with
-      | obj loc => exact True.intro
-      | listV vs => exact h
+      | obj loc => intro _; exact True.intro
+      | listV vs => intro h; exact h
       | undefined | null | boolean _ | number _ | str _ | descV _
-      | compl _ _ => exact True.intro
-  | complN p => exact True.intro
-  | anyValue c | desc _ | complT | notPresent => exact True.intro
+      | compl _ _ => intro _; exact True.intro
+  | complN p ih => intro h; exact ih h
+  | anyValue c | desc _ | complT | notPresent => intro _; exact True.intro
 
 theorem normalizeTy_list_clean {η : HeapCallableTy} {S : Ty}
     (h : SlotListClean S) : SlotListClean (normalizeTy η S) := by
   intro a ha
   rcases List.mem_map.mp ha with ⟨b, hb, rfl⟩
-  exact normalizeAtom_clean (h b hb)
+  exact normalizeAtom_clean b (h b hb)
 
 /-- markThrow only flips the throws flag — falls unchanged. -/
 theorem markThrow_list_clean (sigs : SigTable) (ex : Expr) (res : TCResult)
@@ -12140,6 +12136,667 @@ theorem genericJoinEnv_list_clean {η : HeapCallableTy} {Γ : TyEnv}
       intro a ha
       rw [← htl] at ha
       exact anyT_list_clean a ha
+
+/-- The σ-replaced world stays clean. -/
+theorem worldListClean_σ_replace {w : World} {σ' : List Ty}
+    (hclean : WorldListClean w) (hσ' : ∀ s ∈ σ', SlotListClean s) :
+    WorldListClean { w with σ := σ' } :=
+  ⟨hclean.1, fun s hs => hσ' s hs⟩
+
+/-- The Γ+σ-replaced world stays clean (kSet). -/
+theorem worldListClean_bind_σ {w : World} {x : «String»} {t : Ty} {σ' : List Ty}
+    (hclean : WorldListClean w) (ht : SlotListClean t)
+    (hσ' : ∀ s ∈ σ', SlotListClean s) :
+    WorldListClean { w with Γ := (x, t) :: w.Γ, σ := σ' } :=
+  ⟨envListClean_cons hclean.1 ht, fun s hs => hσ' s hs⟩
+
+/-- The completion judgement's slot is clean: the complN wraps
+    remember the payload's cleanliness (the PendingsListClean). -/
+theorem complTy_list_clean {cs : List Pending} (h : PendingsListClean cs) :
+    SlotListClean (complTy cs) := by
+  intro a ha
+  unfold complTy at ha
+  rcases List.mem_append.mp ha with h1 | h2
+  · simp only [List.mem_flatten] at h1
+    obtain ⟨l, hl, hal⟩ := h1
+    simp only [List.mem_filterMap] at hl
+    obtain ⟨pend, hpend, hpl⟩ := hl
+    have hpendC := h pend hpend
+    cases pend with
+    | normal t =>
+        injection hpl with hpl2
+        rw [← hpl2] at hal
+        rcases List.mem_map.mp hal with ⟨b, hb, hab⟩
+        rw [← hab]
+        exact hpendC b hb
+    | throw => exact absurd hpl (by simp)
+  · split at h2
+    · rcases List.mem_cons.mp h2 with rfl | h2'
+      · exact True.intro
+      · cases h2'
+    · cases h2
+
+theorem sigFind_list_clean {sigs : SigTable} {f : «String»}
+    {pr : List Ty × List Pending}
+    (hsf : sigFind sigs f = some pr) (hsig : SigTableListClean sigs) :
+    PendingsListClean pr.2 := by
+  obtain ⟨p, hp, hpe⟩ := sigFind_mem sigs f pr hsf
+  have h := hsig p hp
+  rw [show p.2 = pr from hpe] at h
+  exact h
+
+/-- mopResult's payloads are classes and descriptors — never bare
+    list atoms. -/
+theorem mopResult_pendings_list_clean (nm : «String») :
+    PendingsListClean (mopResult nm) := by
+  intro pend hpend
+  cases pend with
+  | throw => exact True.intro
+  | normal t =>
+      intro a ha
+      unfold mopResult at hpend
+      split at hpend
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          simp only [langT, anyOf, List.mem_map] at ha
+          obtain ⟨c, -, rfl⟩ := ha
+          exact True.intro
+        · rcases List.mem_cons.mp he with he2 | he2
+          · exact absurd he2 (by simp)
+          · exact absurd he2 (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          simp only [langT, anyOf, List.mem_map] at ha
+          obtain ⟨c, -, rfl⟩ := ha
+          exact True.intro
+        · rcases List.mem_cons.mp he with he2 | he2
+          · exact absurd he2 (by simp)
+          · exact absurd he2 (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          simp only [objT, List.mem_cons, List.mem_singleton] at ha
+          rcases ha with rfl | rfl | ha2
+          · exact True.intro
+          · exact True.intro
+          · exact absurd ha2 (by simp)
+        · exact absurd he (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          simp only [langT, anyOf, List.mem_map] at ha
+          obtain ⟨c, -, rfl⟩ := ha
+          exact True.intro
+        · exact absurd he (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          simp only [langT, anyOf, List.mem_map] at ha
+          obtain ⟨c, -, rfl⟩ := ha
+          exact True.intro
+        · exact absurd he (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          rcases List.mem_append.mp ha with h | h
+          · rcases List.mem_singleton.mp h with rfl
+            exact True.intro
+          · simp only [objT, List.mem_cons, List.mem_singleton] at h
+            rcases h with rfl | rfl | h2
+            · exact True.intro
+            · exact True.intro
+            · exact absurd h2 (by simp)
+        · exact absurd he (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          simp only [langT, anyOf, List.mem_map] at ha
+          obtain ⟨c, -, rfl⟩ := ha
+          exact True.intro
+        · exact absurd he (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          simp only [langT, anyOf, List.mem_map] at ha
+          obtain ⟨c, -, rfl⟩ := ha
+          exact True.intro
+        · exact absurd he (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          simp only [langT, anyOf, List.mem_map] at ha
+          obtain ⟨c, -, rfl⟩ := ha
+          exact True.intro
+        · exact absurd he (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          rcases List.mem_singleton.mp ha with rfl
+          exact True.intro
+        · exact absurd he (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          rcases List.mem_singleton.mp ha with rfl
+          exact True.intro
+        · exact absurd he (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          rcases List.mem_singleton.mp ha with rfl
+          exact True.intro
+        · exact absurd he (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          rcases List.mem_cons.mp ha with rfl | ha'
+          · exact True.intro
+          · exact absurd ha' (by simp)
+        · rcases List.mem_cons.mp he with he2 | he2
+          · injection he2 with hte
+            subst hte
+            rcases List.mem_cons.mp ha with rfl | ha'
+            · exact True.intro
+            · exact absurd ha' (by simp)
+          · rcases List.mem_cons.mp he2 with he3 | he3
+            · injection he3 with hte
+              subst hte
+              rcases List.mem_singleton.mp ha with rfl
+              exact True.intro
+            · exact absurd he3 (by simp)
+      ·
+        rcases List.mem_cons.mp hpend with he | he
+        · injection he with hte
+          subst hte
+          simp only [anyT, anyOf, List.mem_map] at ha
+          obtain ⟨c, -, rfl⟩ := ha
+          exact True.intro
+        · rcases List.mem_cons.mp he with he2 | he2
+          · exact absurd he2 (by simp)
+          · exact absurd he2 (by simp)
+
+/-- primTys's output slots are clean (anyT and the boolean
+    class). -/
+theorem primTys_tout_list_clean : ∀ (p : Prim) (tin tout : Ty),
+    primTys p = some (tin, tout) → SlotListClean tout := by
+  intro p tin tout h
+  intro a ha
+  cases p with
+  | pThrowC | pWrapC | pUnwrapC | pIsNormalC | pIsThrowC | pIsCompletion
+  | pPred _ _ =>
+      exact absurd h (by simp [primTys])
+  | pIsObj | pIsNotObj | pIsNotU | pIsU | pHasCall | pHasCtor | pNullOrUnd
+  | pIsNull | pIsTrue | pIsFalse | pIsType _ | pHasField _ | pIsStr _ =>
+      injection h with hp
+      injection hp with _ h2
+      rw [← h2] at ha
+      rcases List.mem_singleton.mp ha with rfl
+      exact True.intro
+  | pDescField _ =>
+      injection h with hp
+      injection hp with _ h2
+      rw [← h2] at ha
+      exact anyT_list_clean a ha
+
+set_option maxHeartbeats 4000000 in
+/-- step1's worlds stay list-clean: the pushes are the primTys
+    classes, the complN-wrapped payloads (remembering the sigs'
+    cleanliness), the boolean verdicts, the complNormals (the t's
+    own atoms), the unwrap's inners (the wrap remembered them), the
+    class pushes. -/
+theorem step1_list_clean (sigs : SigTable) (i : Instr) (w : World)
+    (hsig : SigTableListClean sigs) (hclean : WorldListClean w) :
+    ∀ u ∈ (step1 sigs i w).getD [], WorldListClean u := by
+  intro u hu
+  cases i with
+  | kPrim1 p =>
+      have hkey : ∀ (tin tout : Ty), primTys p = some (tin, tout) →
+          SlotListClean tout :=
+        fun tin tout hpt => primTys_tout_list_clean p tin tout hpt
+      cases hp : primTys p with
+      | none =>
+          cases p with
+          | pWrapC =>
+              simp only [step1] at hu
+              cases hσ : w.σ with
+              | nil => rw [hσ] at hu; exact absurd hu (by simp)
+              | cons t σ' =>
+                  rw [hσ] at hu
+                  simp only at hu
+                  split at hu
+                  · rcases List.mem_singleton.mp hu with rfl
+                    exact worldListClean_σ_replace hclean
+                      (fun s' hs' => hclean.2 s' (by rw [hσ]; exact hs'))
+                  · cases hb : bareSlot t with
+                    | none => rw [hb] at hu; exact absurd hu (by simp)
+                    | some wt =>
+                        rw [hb] at hu
+                        rcases List.mem_singleton.mp hu with rfl
+                        exact worldListClean_σ_replace hclean
+                          (fun s' hs' => by
+                            intro a ha
+                            rcases List.mem_cons.mp hs' with h | h
+                            · rw [h] at ha
+                              simp only [List.mem_map] at ha
+                              obtain ⟨b, hb2, hab⟩ := ha
+                              rw [← hab]
+                              exact hclean.2 t (by rw [hσ]; exact List.mem_cons_self ..) b
+                                (bareSlot_mem t wt hb b hb2)
+                            · exact hclean.2 s'
+                                (by rw [hσ]; exact List.mem_cons_of_mem _ h) a ha)
+          | pThrowC =>
+              simp only [step1] at hu
+              cases hσ : w.σ with
+              | nil => rw [hσ] at hu; exact absurd hu (by simp)
+              | cons t σ' =>
+                  rw [hσ] at hu
+                  simp only at hu
+                  rcases List.mem_singleton.mp hu with rfl
+                  exact worldListClean_σ_replace hclean
+                    (fun s' hs' => by
+                      intro a ha
+                      rcases List.mem_cons.mp hs' with h | h
+                      · rw [h] at ha
+                        rcases List.mem_singleton.mp ha with rfl
+                        exact True.intro
+                      · exact hclean.2 s'
+                          (by rw [hσ]; exact List.mem_cons_of_mem _ h) a ha)
+          | pIsObj | pIsNotObj | pIsNotU | pIsU | pHasCall | pHasCtor | pNullOrUnd
+          | pIsNull | pIsTrue | pIsFalse | pIsType _ | pHasField _ | pIsStr _
+          | pDescField _ | pPred _ _ | pUnwrapC | pIsNormalC | pIsThrowC | pIsCompletion =>
+              simp only [step1, hp] at hu
+              rcases List.mem_singleton.mp hu with rfl
+              exact hclean
+      | some tt =>
+          obtain ⟨tin, tout⟩ := tt
+          cases p with
+          | pWrapC => exact absurd hp (by simp [primTys])
+          | pThrowC => exact absurd hp (by simp [primTys])
+          | pIsObj | pIsNotObj | pIsNotU | pIsU | pHasCall | pHasCtor | pNullOrUnd
+          | pIsNull | pIsTrue | pIsFalse | pIsType _ | pHasField _ | pIsStr _
+          | pDescField _ | pPred _ _ | pUnwrapC | pIsNormalC | pIsThrowC | pIsCompletion =>
+              simp only [step1, hp] at hu
+              cases hσ : w.σ with
+              | nil => rw [hσ] at hu; exact absurd hu (by intro hc; cases hc)
+              | cons ts σ' =>
+                  rw [hσ] at hu
+                  simp only [popTy] at hu
+                  by_cases htm : tmoves ts tin = true
+                  · rw [if_pos htm] at hu
+                    rcases List.mem_singleton.mp hu with rfl
+                    exact worldListClean_σ_replace hclean
+                      (fun s' hs' => by
+                        intro a ha
+                        rcases List.mem_cons.mp hs' with h | h
+                        · rw [h] at ha
+                          exact hkey tin tout hp a ha
+                        · exact hclean.2 s'
+                            (by rw [hσ]; exact List.mem_cons_of_mem _ h) a ha)
+                  · rw [if_neg htm] at hu
+                    exact absurd hu (by intro hc; cases hc)
+  | kCall f n =>
+      simp only [step1] at hu
+      cases hsf : sigFind sigs f with
+      | none => rw [hsf] at hu; exact absurd hu (by simp)
+      | some pr =>
+          obtain ⟨ps, retj⟩ := pr
+          rw [hsf] at hu
+          simp only at hu
+          cases hlen : (ps.length == n) || (ps.length == n + 1) with
+          | false => rw [hlen] at hu; exact absurd hu (by intro hc; cases hc)
+          | true =>
+              rw [hlen] at hu
+              cases hpa : popArgs (if ps.length == n then ps else ps.take n) w.σ with
+              | false => rw [hpa] at hu; exact absurd hu (by intro hc; cases hc)
+              | true =>
+                  rw [hpa] at hu
+                  rcases List.mem_singleton.mp hu with rfl
+                  exact worldListClean_σ_replace hclean
+                    (fun s' hs' => by
+                      intro a ha
+                      rcases List.mem_cons.mp hs' with h | h
+                      · rw [h] at ha
+                        exact complTy_list_clean (sigFind_list_clean hsf hsig) a ha
+                      · exact hclean.2 s' (List.mem_of_mem_drop h) a ha)
+  | kSet x =>
+      simp only [step1] at hu
+      cases hσ : w.σ with
+      | nil => rw [hσ] at hu; exact absurd hu (by simp)
+      | cons t σ' =>
+          rw [hσ] at hu
+          simp only at hu
+          rcases List.mem_singleton.mp hu with rfl
+          exact worldListClean_bind_σ hclean
+            (hclean.2 t (by rw [hσ]; exact List.mem_cons_self ..))
+            (fun s' hs' => hclean.2 s' (by rw [hσ]; exact List.mem_cons_of_mem _ hs'))
+  | kPop =>
+      simp only [step1] at hu
+      cases hσ : w.σ with
+      | nil => rw [hσ] at hu; exact absurd hu (by simp)
+      | cons t σ' =>
+          rw [hσ] at hu
+          simp only at hu
+          rcases List.mem_singleton.mp hu with rfl
+          exact worldListClean_σ_replace hclean
+            (fun s' hs' => hclean.2 s' (by rw [hσ]; exact List.mem_cons_of_mem _ hs'))
+  | kTest =>
+      simp only [step1] at hu
+      cases hσ : w.σ with
+      | nil => rw [hσ] at hu; exact absurd hu (by intro hc; cases hc)
+      | cons t σ' =>
+          rw [hσ] at hu
+          simp only at hu
+          by_cases hco : complOnly t = true
+          · rw [if_pos hco] at hu
+            cases hcn : complNormals t with
+            | nil =>
+                cases hcht : complHasThrow t with
+                | false =>
+                    simp only [hcn, hcht, List.nil_append] at hu
+                    exact absurd hu (by intro hc; cases hc)
+                | true =>
+                    simp only [hcn, hcht, List.nil_append] at hu
+                    rcases List.mem_singleton.mp hu with rfl
+                    exact worldListClean_σ_replace hclean
+                      (fun s' hs' => by
+                        intro a ha
+                        rcases List.mem_cons.mp hs' with h2 | h2
+                        · rw [h2] at ha
+                          rcases List.mem_singleton.mp ha with rfl
+                          exact True.intro
+                        · rcases List.mem_cons.mp h2 with h3 | h3
+                          · rw [h3] at ha
+                            rcases List.mem_singleton.mp ha with rfl
+                            exact True.intro
+                          · exact hclean.2 s'
+                              (by rw [hσ]; exact List.mem_cons_of_mem _ h3) a ha)
+            | cons n0 ns =>
+                simp only [hcn, List.cons_append, List.nil_append] at hu
+                rcases List.mem_cons.mp hu with rfl | h'
+                · exact worldListClean_σ_replace hclean
+                    (fun s' hs' => by
+                      intro a ha
+                      rcases List.mem_cons.mp hs' with h2 | h2
+                      · rw [h2] at ha
+                        rcases List.mem_singleton.mp ha with rfl
+                        exact True.intro
+                      · rcases List.mem_cons.mp h2 with h3 | h3
+                        · rw [h3] at ha
+                          exact hclean.2 t (by rw [hσ]; exact List.mem_cons_self ..) a
+                            (complNormals_mem t a (by rw [hcn]; exact ha))
+                        · exact hclean.2 s'
+                            (by rw [hσ]; exact List.mem_cons_of_mem _ h3) a ha)
+                · cases hcht : complHasThrow t with
+                  | false => simp only [hcht] at h'; exact absurd h' (by simp)
+                  | true =>
+                      simp only [hcht] at h'
+                      rcases List.mem_singleton.mp h' with rfl
+                      exact worldListClean_σ_replace hclean
+                        (fun s' hs' => by
+                          intro a ha
+                          rcases List.mem_cons.mp hs' with h2 | h2
+                          · rw [h2] at ha
+                            rcases List.mem_singleton.mp ha with rfl
+                            exact True.intro
+                          · rcases List.mem_cons.mp h2 with h3 | h3
+                            · rw [h3] at ha
+                              rcases List.mem_singleton.mp ha with rfl
+                              exact True.intro
+                            · exact hclean.2 s'
+                                (by rw [hσ]; exact List.mem_cons_of_mem _ h3) a ha)
+          · rw [if_neg hco] at hu
+            exact absurd hu (by intro hc; cases hc)
+  | kUnwrap =>
+      simp only [step1] at hu
+      cases hσ : w.σ with
+      | nil => rw [hσ] at hu; exact absurd hu (by simp)
+      | cons t σ' =>
+          rw [hσ] at hu
+          simp only at hu
+          cases huw : unwrapSlot t with
+          | none => rw [huw] at hu; exact absurd hu (by simp)
+          | some ps =>
+              rw [huw] at hu
+              rcases List.mem_singleton.mp hu with rfl
+              exact worldListClean_σ_replace hclean
+                (fun s' hs' => by
+                  intro a ha
+                  rcases List.mem_cons.mp hs' with h2 | h2
+                  · rw [h2] at ha
+                    exact hclean.2 t (by rw [hσ]; exact List.mem_cons_self ..)
+                      (VTy.complN a) (unwrapSlot_mem t ps huw a ha)
+                  · exact hclean.2 s'
+                      (by rw [hσ]; exact List.mem_cons_of_mem _ h2) a ha)
+  | kIMeth nm n =>
+      simp only [step1] at hu
+      cases hlen : mopArity nm == some n with
+      | false => rw [hlen] at hu; exact absurd hu (by intro hc; cases hc)
+      | true =>
+          rw [hlen] at hu
+          cases hpn : popTyN n anyT w.σ with
+        | none => rw [hpn] at hu; exact absurd hu (by intro hc; cases hc)
+        | some σ1 =>
+            rw [hpn] at hu
+            simp only at hu
+            cases hpa : popAObj σ1 with
+            | none => rw [hpa] at hu; exact absurd hu (by intro hc; cases hc)
+            | some σ2 =>
+                rw [hpa] at hu
+                simp only at hu
+                rcases List.mem_singleton.mp hu with rfl
+                exact worldListClean_σ_replace hclean
+                  (fun s' hs' => by
+                    intro a ha
+                    rcases List.mem_cons.mp hs' with h2 | h2
+                    · rw [h2] at ha
+                      exact complTy_list_clean (mopResult_pendings_list_clean nm) a ha
+                    · exact hclean.2 s' (popTyN_mem n anyT w.σ σ1 hpn s'
+                        (popAObj_mem _ _ hpa s' h2)) a ha)
+  | kMkList n =>
+      simp only [step1] at hu
+      cases hpn : popTyN n anyT w.σ with
+      | none => rw [hpn] at hu; exact absurd hu (by simp)
+      | some σ1 =>
+          rw [hpn] at hu
+          rcases List.mem_singleton.mp hu with rfl
+          exact worldListClean_σ_replace hclean
+            (fun s' hs' => by
+              intro a ha
+              rcases List.mem_cons.mp hs' with h2 | h2
+              · rw [h2] at ha
+                rcases List.mem_singleton.mp ha with rfl
+                exact True.intro
+              · exact hclean.2 s' (popTyN_mem n anyT w.σ σ1 hpn s' h2) a ha)
+  | kNewSlot sn =>
+      simp only [step1] at hu
+      cases hsn : slotOfName sn with
+      | none => rw [hsn] at hu; exact absurd hu (by simp)
+      | some ord =>
+          rw [hsn] at hu
+          cases hpt : popTy anyT w.σ with
+          | none => rw [hpt] at hu; exact absurd hu (by simp)
+          | some σ1 =>
+              rw [hpt] at hu
+              rcases List.mem_singleton.mp hu with rfl
+              exact worldListClean_σ_replace hclean
+                (fun s' hs' => by
+                  intro a ha
+                  rcases List.mem_cons.mp hs' with h2 | h2
+                  · rw [h2] at ha
+                    simp only [objT, List.mem_cons, List.mem_singleton] at ha
+                    rcases ha with rfl | rfl | h4
+                    · exact True.intro
+                    · exact True.intro
+                    · exact absurd h4 (by simp)
+                  · exact hclean.2 s' (popTy_mem _ _ _ hpt s' h2) a ha)
+  | kRet | kIte _ _ | kAssert | kEval _ | kTestVar _ _ | kRepeatWhile _ _
+  | kRepeatTest _ _ | kForStart _ _ | kForBody _ _ _ =>
+      simp only [step1] at hu
+      rcases List.mem_singleton.mp hu with rfl
+      exact hclean
+
+/-- boolBranchTC preserves the falls' list-cleanliness. -/
+theorem boolBranchTC_list_clean (site : Instr)
+    (ts : Ty) (tRes fRes : TCResult)
+    (ht : ∀ v ∈ fallsOf tRes, WorldListClean v)
+    (hf : ∀ v ∈ fallsOf fRes, WorldListClean v) :
+    ∀ v ∈ fallsOf (boolBranchTC site ts tRes fRes), WorldListClean v := by
+  unfold boolBranchTC
+  refine foldl_mergeTC_list_clean ts
+    (fun a =>
+      match a with
+      | .isValue (.boolean Bool.true) => tRes
+      | .isValue (.boolean Bool.false) => fRes
+      | .anyValue .bool => mergeTC tRes fRes
+      | _ => .reject site "loop verdict is not boolean") vacOk ?_ ?_
+  · intro v hv; exact absurd hv (by simp [fallsOf, vacOk])
+  · intro a ha
+    cases a with
+    | isValue bv =>
+        cases bv with
+        | boolean b =>
+            cases b with
+            | true => exact ht
+            | false => exact hf
+        | undefined | null | listV _ | number _ | str _ | obj _
+        | descV _ | compl _ _ => intro v hv; exact absurd hv (by simp [fallsOf])
+    | anyValue c =>
+        cases c with
+        | bool => intro v hv; exact mergeTC_list_clean _ _ ht hf v hv
+        | _ => intro v hv; exact absurd hv (by simp [fallsOf])
+    | complN _ | complT | desc _ | notPresent =>
+        intro v hv; exact absurd hv (by simp [fallsOf])
+
+/-- checkRepeatWhileCore preserves the falls' list-cleanliness. -/
+theorem checkRepeatWhileCore_list_clean
+    (sigs : SigTable) (r : Ty) (w : World)
+    (c : Expr) (body rest : List Instr) (entryTy : Option Ty)
+    (bodyEntry bodyInvariant : TCResult)
+    (tailEntry tailInvariant : Unit → TCResult)
+    (htail : ∀ v ∈ fallsOf (tailInvariant ()), WorldListClean v) :
+    ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest entryTy
+      bodyEntry bodyInvariant tailEntry tailInvariant), WorldListClean v := by
+  intro u hu
+  unfold checkRepeatWhileCore at hu
+  cases hσ : w.σ with
+  | cons t σ' => rw [hσ] at hu; exact absurd hu (by simp [fallsOf])
+  | nil =>
+    rw [hσ] at hu
+    dsimp only at hu
+    cases het : entryTy with
+    | none => rw [het] at hu; exact absurd hu (by simp [fallsOf])
+    | some t =>
+      rw [het] at hu
+      dsimp only at hu
+      by_cases htm : tmoves t [VTy.anyValue Ctor.bool] = true
+      · rw [if_pos htm] at hu
+        cases hbe : bodyEntry with
+        | reject s why => rw [hbe] at hu; exact absurd hu (by simp [fallsOf])
+        | flows fb =>
+          rw [hbe] at hu
+          dsimp only at hu
+          by_cases hneu : worldsStacksEmpty fb.falls = true
+          · rw [if_pos hneu] at hu
+            cases hty : typeOfE sigs
+                (genericJoinEnv w.η w.Γ fb.falls (instrsWrites body)) c with
+            | none => rw [hty] at hu; exact absurd hu (by simp [fallsOf])
+            | some tj =>
+              rw [hty] at hu
+              dsimp only at hu
+              by_cases htm2 : tmoves tj [VTy.anyValue Ctor.bool] = true
+              · rw [if_pos htm2] at hu
+                cases hbi : bodyInvariant with
+                | reject s why => rw [hbi] at hu; exact absurd hu (by simp [fallsOf])
+                | flows fj =>
+                  rw [hbi] at hu
+                  dsimp only at hu
+                  split at hu
+                  · split at hu
+                    · exact absurd hu (by simp [fallsOf])
+                    · rename_i _hstab _rbody fb heq
+                      by_cases hbot : boolOnlyTrue tj = true
+                      · rw [if_pos hbot] at heq hu
+                        exact absurd hu (by simp [fallsOf])
+                      · rw [if_neg hbot] at heq hu
+                        have hmem : u ∈ fallsOf (tailInvariant ()) := by
+                          rw [heq]
+                          exact hu
+                        exact htail u hmem
+                  · exact absurd hu (by simp [fallsOf])
+              · rw [if_neg htm2] at hu
+                exact absurd hu (by simp [fallsOf])
+          · rw [if_neg hneu] at hu
+            exact absurd hu (by simp [fallsOf])
+      · rw [if_neg htm] at hu
+        exact absurd hu (by simp [fallsOf])
+
+/-- checkRepeatWhileAux preserves the falls' list-cleanliness. -/
+theorem checkRepeatWhileAux_list_clean
+    (sigs : SigTable) (r : Ty) (w : World)
+    (c : Expr) (body rest : List Instr)
+    (entryTy : Option Ty) (bodyEntry bodyInvariant : TCResult)
+    (tailEntry tailInvariant : Unit → TCResult)
+    (hcoreS : ∀ t : Ty, ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest
+      (some (normalizeTy w.η t)) bodyEntry bodyInvariant tailEntry tailInvariant),
+      WorldListClean v)
+    (htail : ∀ v ∈ fallsOf (tailEntry ()), WorldListClean v) :
+    ∀ v ∈ fallsOf (checkRepeatWhileAux sigs r w c body rest entryTy
+      bodyEntry bodyInvariant tailEntry tailInvariant), WorldListClean v := by
+  intro u hu
+  unfold checkRepeatWhileAux at hu
+  split at hu
+  · split at hu
+    · exact absurd hu (by simp [fallsOf])
+    · dsimp only at hu
+      split at hu
+      · exact boolBranchTC_list_clean (.kRepeatTest c body)
+          _ _ (tailEntry ()) (fun u hu => hcoreS _ u hu) htail u hu
+      · exact absurd hu (by simp [fallsOf])
+  · exact absurd hu (by simp [fallsOf])
+
+/-- checkRepeatTestAux preserves the falls' list-cleanliness. -/
+theorem checkRepeatTestAux_list_clean
+    (sigs : SigTable) (r : Ty) (w : World)
+    (c : Expr) (body rest : List Instr) (ts : Ty)
+    (bodyEntry bodyInvariant : TCResult)
+    (tailEntry tailInvariant : Unit → TCResult)
+    (hcoreN : ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest none
+      bodyEntry bodyInvariant tailEntry tailInvariant), WorldListClean v)
+    (hcoreS : ∀ t : Ty, ∀ v ∈ fallsOf (checkRepeatWhileCore sigs r w c body rest
+      (some (normalizeTy w.η t)) bodyEntry bodyInvariant tailEntry tailInvariant),
+      WorldListClean v)
+    (htail : ∀ v ∈ fallsOf (tailEntry ()), WorldListClean v) :
+    ∀ v ∈ fallsOf (checkRepeatTestAux sigs r w c body rest ts
+      bodyEntry bodyInvariant tailEntry tailInvariant), WorldListClean v := by
+  intro u hu
+  refine boolBranchTC_list_clean (.kRepeatTest c body) ts
+    (match typeOfE sigs w.Γ c with
+     | none =>
+         checkRepeatWhileCore sigs r w c body rest none
+           bodyEntry bodyInvariant tailEntry tailInvariant
+     | some t =>
+         checkRepeatWhileCore sigs r w c body rest
+           (some (normalizeTy w.η t)) bodyEntry bodyInvariant
+           tailEntry tailInvariant)
+    (tailEntry ()) ?_ htail u hu
+  cases hty : typeOfE sigs w.Γ c with
+  | none => exact hcoreN
+  | some t => exact hcoreS t
 
 set_option maxHeartbeats 4000000 in
 /-- THE LIST-CLEANLINESS PRESERVATION: checkSeq's fall worlds stay
@@ -12611,6 +13268,76 @@ theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
           | undef | null | bool | num | str | obj _ | desc =>
               exact absurd hv2 (by simp [fallsOf])
       | complN _ | complT | desc _ | notPresent => exact absurd hv2 (by simp [fallsOf])
+  case case55 =>
+    rename_i sigs r w i rest d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 d11 d12 d13 d14 d15 d16
+      d17 d18 d19 d20 d21 d22 d23 d24 d25 d26 d27 ws hstep ih1
+    intro hclean u hu
+    rw [checkSeq, hstep] at hu
+    · exact fork_list_clean i ws (fun u' => checkSeq sigs r u' rest)
+        (fun u' hu' v hv => by
+          have hcleanU : WorldListClean u' := by
+            have h := step1_list_clean sigs i w hsig hclean
+            rw [hstep] at h
+            exact h u' hu'
+          exact ih1 u' hsig hcleanU v hv) u hu
+    all_goals assumption
+  case case28 =>
+    rename_i sigs r w c body rest ih4 ih3 ih2 ih1
+    intro hclean u hu
+    have hcleanGJ : WorldListClean
+        { η := w.η, Γ := genericJoinEnv w.η w.Γ
+            (match checkSeq sigs r w body with
+             | TCResult.flows fb => fb.falls | TCResult.reject _ _ => [])
+            (instrsWrites body), σ := w.σ } :=
+      ⟨genericJoinEnv_list_clean hclean.1, hclean.2⟩
+    have htail : ∀ (v : World), v ∈ fallsOf (checkSeq sigs r
+        { η := w.η, Γ := genericJoinEnv w.η w.Γ (match checkSeq sigs r w body with
+          | TCResult.flows fb => fb.falls | TCResult.reject _ _ => []) (instrsWrites body),
+          σ := w.σ } rest) → WorldListClean v :=
+      fun v hv => ih1 hsig hcleanGJ v hv
+    rw [checkSeq] at hu
+    refine markThrow_list_clean sigs c _ ?_ u hu
+    exact checkRepeatWhileAux_list_clean sigs r w c body rest _ _ _ _ _
+      (fun t => checkRepeatWhileCore_list_clean sigs r w c body rest
+        (some (normalizeTy w.η t)) _ _ _ _ htail) (ih2 hsig hclean)
+  case case45 =>
+    rename_i sigs r w c body rest hpop ts σ' hσ _ _ _ _ ihr0 ihrjoin
+    intro hclean u hu
+    have hclean0 : WorldListClean { w with σ := σ' } := worldListClean_tail hclean hσ
+    have hcleanGJ : WorldListClean
+        { { w with σ := σ' } with Γ := (genericJoinEnv w.η w.Γ
+          (match checkSeq sigs r { w with σ := σ' } body with
+           | .flows fb => fb.falls
+           | .reject _ _ => []) (instrsWrites body)) } :=
+      ⟨genericJoinEnv_list_clean hclean0.1, hclean0.2⟩
+    rw [checkSeq, hpop, hσ] at hu
+    dsimp only at hu
+    refine checkRepeatTestAux_list_clean sigs r
+      { w with σ := σ' } c body rest ts
+      (checkSeq sigs r { w with σ := σ' } body)
+      (checkSeq sigs r
+        ({ { w with σ := σ' } with Γ := (genericJoinEnv w.η w.Γ
+          (match checkSeq sigs r { w with σ := σ' } body with
+           | .flows fb => fb.falls
+           | .reject _ _ => []) (instrsWrites body)) } : World)
+        body)
+      (fun _ => checkSeq sigs r { w with σ := σ' } rest)
+      (fun _ => checkSeq sigs r
+        ({ { w with σ := σ' } with Γ := (genericJoinEnv w.η w.Γ
+          (match checkSeq sigs r { w with σ := σ' } body with
+           | .flows fb => fb.falls
+           | .reject _ _ => []) (instrsWrites body)) } : World)
+        rest) ?_ ?_ ?_ u hu
+    · intro v hv2
+      exact checkRepeatWhileCore_list_clean sigs r
+        { w with σ := σ' } c body rest none _ _ _ _
+        (fun v hv => ihrjoin hsig hcleanGJ v hv) v hv2
+    · intro t v hv2
+      exact checkRepeatWhileCore_list_clean sigs r
+        { w with σ := σ' } c body rest (some (normalizeTy w.η t)) _ _ _ _
+        (fun v hv => ihrjoin hsig hcleanGJ v hv) v hv2
+    · intro v hv2
+      exact ihr0 hsig hclean0 v hv2
   all_goals sorry
 
 set_option maxHeartbeats 4000000 in
