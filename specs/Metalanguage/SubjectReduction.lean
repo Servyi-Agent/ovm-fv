@@ -18539,18 +18539,36 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                       | anyValue cc' =>
                           cases cc' with
                           | list =>
-                              -- THE DESIGN-FUEL LIFT: the motive2 is now the
+                              -- THE DESIGN-FUEL LIFT: the motive2 is the
                               -- relaxed specLeR (the strict loop motive is
                               -- FALSE at universal fuel — see
                               -- StrictMotiveCounterexample), so ih1 gives
                               -- specLeR. The kForStart-merge needs the STRICT
-                              -- specLe at the DESIGN fuel: the refined's loop
-                              -- must not reject while the coarse's flows.
-                              -- That is the FuelSufficient bridge (the
-                              -- rounds-growth argument: the design fuel
-                              -- suffices at ANY world) + the reject-
-                              -- propagation. The named obligation
-                              -- (issue: for-each SR).
+                              -- specLe at the DESIGN fuel.
+                              --
+                              -- NOTE (the escape decomposition, case58's
+                              -- structure): the loop's monotonicity case
+                              -- (case58) ALREADY discharges the non-fuel
+                              -- escape modes internally — the body-reject
+                              -- contradicts the strict body-IH (False.elim
+                              -- on hib), the stacks-mode via
+                              -- worldsStacksEmpty_cov, the rest-at-join via
+                              -- loopJoin_worldLe + the rest's strict IH.
+                              -- The ONLY escape source is the FUEL: the
+                              -- refined's join legitimately taking more
+                              -- rounds than the fuel allows.
+                              --
+                              -- The missing piece is the FUEL BRIDGE: the
+                              -- loop's round-j world's Γ is (definitionally,
+                              -- round-1) the iterRound of the joinRound
+                              -- step; LoopFuel's joinRound_no_late_new +
+                              -- joinRound_canon give the stabilization by
+                              -- |writes|+1 rounds, and design_fuel_sufficient
+                              -- dominates that — so the refined's loop at
+                              -- the design fuel never fuel-0-rejects.
+                              -- Composing those into checkLoopIter's
+                              -- fuel-recursion closes this arm (then
+                              -- mergeTC_specLe finishes it).
                               sorry
                           | undef | null | bool | num | str | obj _ | desc =>
                               exact absurd (atomCov_tmoves hac) (by simp [tmovesV])
