@@ -753,6 +753,110 @@ theorem tmoves_trans {t u v : Ty}
   obtain ⟨c, hc, hbc⟩ := h₂ b hb
   exact ⟨c, hc, tmovesV_trans hab hbc⟩
 
+theorem atomCov_trans {η : HeapCallableTy} {a b c : VTy}
+    (h1 : atomCov η a b) (h2 : atomCov η b c) : atomCov η a c := by
+  unfold atomCov at h1 h2 ⊢
+  obtain ⟨hmv1, hda1, hmatch1⟩ := h1
+  obtain ⟨hmv2, hda2, hmatch2⟩ := h2
+  refine ⟨tmovesV_trans hmv1 hmv2, ?_, ?_⟩
+  · intro f dec hpd
+    rw [hda1 f dec hpd, hda2 f dec hpd]
+  · cases a with
+    | complN p =>
+        cases b with
+        | complN q =>
+            cases c with
+            | complN r => exact atomCov_trans hmatch1 hmatch2
+            | complT | anyValue _ | isValue _ | desc _ | notPresent =>
+                exact True.intro
+        | complT | anyValue _ | isValue _ | desc _ | notPresent =>
+            exact absurd hmv1 (by simp [tmovesV])
+    | complT | anyValue _ | isValue _ | desc _ | notPresent => exact True.intro
+
+theorem tyCov_trans {η : HeapCallableTy} {t u v : Ty}
+    (h1 : tyCov η t u) (h2 : tyCov η u v) : tyCov η t v := by
+  intro a ha
+  obtain ⟨b, hb, hab⟩ := h1 a ha
+  obtain ⟨c, hc, hbc⟩ := h2 b hb
+  exact ⟨c, hc, atomCov_trans hab hbc⟩
+
+theorem stackCov_trans : ∀ {η : HeapCallableTy} {σ1 σ2 σ3 : List Ty},
+    stackCov η σ1 σ2 → stackCov η σ2 σ3 → stackCov η σ1 σ3 := by
+  intro η σ1 σ2 σ3 h1 h2
+  induction σ1 generalizing σ2 σ3 with
+  | nil =>
+      cases σ2 with
+      | nil => cases σ3 with
+        | nil => exact True.intro
+        | cons t σ => exact h2.elim
+      | cons t σ => exact h1.elim
+  | cons t1 ts ih =>
+      cases σ2 with
+      | nil => exact h1.elim
+      | cons t2 ts2 =>
+          cases σ3 with
+          | nil => exact h2.elim
+          | cons t3 ts3 =>
+              obtain ⟨hc1, hsc1⟩ := h1
+              obtain ⟨hc2, hsc2⟩ := h2
+              exact ⟨tyCov_trans hc1 hc2, ih hsc1 hsc2⟩
+
+theorem slotLe_trans {t u v : Ty}
+    (h1 : slotLe t u) (h2 : slotLe u v) : slotLe t v :=
+  ⟨tmoves_trans h1.1 h2.1, by
+    intro hne
+    exact h1.2 (h2.2 hne)⟩
+
+theorem stackLe_trans : ∀ {σ1 σ2 σ3 : List Ty},
+    stackLe σ1 σ2 → stackLe σ2 σ3 → stackLe σ1 σ3 := by
+  intro σ1 σ2 σ3 h1 h2
+  induction σ1 generalizing σ2 σ3 with
+  | nil =>
+      cases σ2 with
+      | nil => cases σ3 with
+        | nil => exact True.intro
+        | cons t σ => exact h2.elim
+      | cons t σ => exact h1.elim
+  | cons t1 ts ih =>
+      cases σ2 with
+      | nil => exact h1.elim
+      | cons t2 ts2 =>
+          cases σ3 with
+          | nil => exact h2.elim
+          | cons t3 ts3 =>
+              exact ⟨slotLe_trans h1.1 h2.1, ih h1.2 h2.2⟩
+
+theorem envLe_trans {Γ1 Γ2 Γ3 : TyEnv}
+    (h1 : envLe Γ1 Γ2) (h2 : envLe Γ2 Γ3) : envLe Γ1 Γ3 := by
+  obtain ⟨his1, hle1, hcov1⟩ := h1
+  obtain ⟨his2, hle2, hcov2⟩ := h2
+  refine ⟨?_, ?_, ?_⟩
+  · intro x
+    rw [his1 x, his2 x]
+  · intro x t1 ht1
+    obtain ⟨t2, ht2, hle⟩ := hle1 x t1 ht1
+    obtain ⟨t3, ht3, hle2'⟩ := hle2 x t2 ht2
+    exact ⟨t3, ht3, tmoves_trans hle hle2'⟩
+  · intro x t3 ht3 hne
+    obtain ⟨t2, ht2, hne2, hle2'⟩ := hcov2 x t3 ht3 hne
+    obtain ⟨t1, ht1, hne1, hle⟩ := hcov1 x t2 ht2 hne2
+    exact ⟨t1, ht1, hne1, tmoves_trans hle hle2'⟩
+
+theorem envCov_trans {η : HeapCallableTy} {Γ1 Γ2 Γ3 : TyEnv}
+    (h1 : envCov η Γ1 Γ2) (h2 : envCov η Γ2 Γ3) : envCov η Γ1 Γ3 := by
+  intro x t1 ht1
+  obtain ⟨t2, ht2, hc1⟩ := h1 x t1 ht1
+  obtain ⟨t3, ht3, hc2⟩ := h2 x t2 ht2
+  exact ⟨t3, ht3, tyCov_trans hc1 hc2⟩
+
+theorem worldLe_trans {w1 w2 w3 : World}
+    (h1 : worldLe w1 w2) (h2 : worldLe w2 w3) : worldLe w1 w3 := by
+  obtain ⟨hη, hΓ, hσ, hcovΓ, hcovσ⟩ := h1
+  obtain ⟨hη2, hΓ2, hσ2, hcovΓ2, hcovσ2⟩ := h2
+  rw [← hη] at hcovΓ2 hcovσ2
+  exact ⟨hη.trans hη2, envLe_trans hΓ hΓ2, stackLe_trans hσ hσ2,
+    envCov_trans hcovΓ hcovΓ2, stackCov_trans hcovσ hcovσ2⟩
+
 theorem tyLe_of_eq {t u : Ty} (h : t = u) : tyLe t u := by
   rw [h]; exact tmoves_refl u
 
@@ -17875,6 +17979,24 @@ theorem exit_map_resCongr {sigs : SigTable} {r : Ty} {wa wb : World}
           exact h
 
 set_option maxHeartbeats 4000000 in
+/-- specLe is transitive (the falls' covering composes through
+    the worldLe's transitivity). -/
+theorem specLe_trans {a b c : TCResult} (h1 : specLe a b) (h2 : specLe b c) :
+    specLe a c := by
+  cases c with
+  | reject s w => exact True.intro
+  | flows fc =>
+      cases b with
+      | reject s w => exact h2.elim
+      | flows fb =>
+          cases a with
+          | reject s' w' => exact h1.elim
+          | flows fa =>
+              intro v hv
+              obtain ⟨u, hu, hle⟩ := h1 v hv
+              obtain ⟨z, hz, hle2⟩ := h2 u hu
+              exact ⟨z, hz, worldLe_trans hle hle2⟩
+
 /-- The merge's componentwise covering: if both components' refined
     results are covered (the STRICT specLe), so is their merge. This
     is the flows-case core of the design-fuel lift (case48's
