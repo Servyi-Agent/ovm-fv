@@ -527,18 +527,8 @@ theorem joinRound_canon (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
     coarse's body flows, the refined's cannot reject (specLe
     (reject) (flows) is False). -/
 
-/-- envLe is transitive. -/
-theorem envLe_trans {Γ1 Γ2 Γ3 : TyEnv}
-    (h1 : envLe Γ1 Γ2) (h2 : envLe Γ2 Γ3) : envLe Γ1 Γ3 := by
-  refine ⟨fun x => (h1.1 x).trans (h2.1 x), ?_, ?_⟩
-  · intro x t' ht'
-    obtain ⟨t2, ht2, hle2⟩ := h1.2.1 x t' ht'
-    obtain ⟨t3, ht3, hle3⟩ := h2.2.1 x t2 ht2
-    exact ⟨t3, ht3, tmoves_trans hle2 hle3⟩
-  · intro x t ht hne
-    obtain ⟨t2, ht2, hne2, hle2⟩ := h2.2.2 x t ht hne
-    obtain ⟨t1, ht1, hne1, hle1⟩ := h1.2.2 x t2 ht2 hne2
-    exact ⟨t1, ht1, hne1, tmoves_trans hle1 hle2⟩
+/- envLe's transitivity now lives in SubjectReduction (the SR-side
+    preorder machinery; LoopFuel sees it through the import). -/
 
 /-- Every NORMALIZE-FIXED atom sits below its generalization.
     The only exception is the raw object value atom
