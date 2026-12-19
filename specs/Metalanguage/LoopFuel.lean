@@ -530,6 +530,34 @@ theorem joinRound_canon (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
 /- envLe's transitivity now lives in SubjectReduction (the SR-side
     preorder machinery; LoopFuel sees it through the import). -/
 
+/-- The loop's ONE-STEP round correspondence (the fuel bridge's
+    base): on the unstable branch, the loop's recursive subcall's
+    world is exactly the joinRound of the current world — the same
+    step the iterRound iterates. The full correspondence (the j-th
+    recursive round's world = the j-th iterRound) follows by
+    induction on j along the unstable chain; the stable/reject
+    branches truncate it. -/
+theorem loop_unstable_step (sigs : SigTable) (r : Ty)
+    (η : HeapCallableTy) (writes : List «String»)
+    (body rest : List Instr) (site : Instr) (fuel : Nat) (Γ : TyEnv)
+    (fb : Flows)
+    (hbody : checkSeq sigs r {η := η, Γ := Γ, σ := []} body
+      = TCResult.flows fb)
+    (hneu : worldsStacksEmpty fb.falls = true)
+    (hunst : envStable (loopJoinEnv η Γ fb.falls writes) Γ ≠ true) :
+    checkLoopIter sigs r {η := η, Γ := Γ, σ := []} writes body rest site
+        (fuel + 1)
+      = checkLoopIter sigs r
+          {η := η, Γ := loopJoinEnv η Γ fb.falls writes, σ := []}
+          writes body rest site fuel
+      ∧ loopJoinEnv η Γ fb.falls writes
+        = joinRound η sigs r body writes [] Γ := by
+  refine ⟨?_, ?_⟩
+  · simp only [checkLoopIter, hbody]
+    rw [if_pos hneu, if_neg hunst]
+  · rw [joinRound, hbody]
+
+
 /-- Every NORMALIZE-FIXED atom sits below its generalization.
     The only exception is the raw object value atom
     `isValue (obj loc)` when `η loc = true` (tagOf says
