@@ -490,6 +490,111 @@ example : assumesOf corpusSigs "Get" ["obj", "propertyKey"]
     (compileSteps (build get7_3_2)) = 0 := by native_decide
 example : assumesOf corpusSigs "Call" ["func", "thisValue", "argList"]
     (compileSteps (build call7_3_13)) = 0 := by native_decide
+
+/- ## THE SIG-TABLE FIXEDNESS DISCHARGE (the SR worlds-fixed
+    induction's one hypothesis, proven for EVERY table the corpus
+    uses). All declared payloads are class atoms (anyValue), the
+    langT/objT/anyT unfoldings, or the boolean singleton - never
+    raw object singletons - so every atom is normalize-fixed.
+    (NOTE: the binder is named av because the ES grammar's
+    alg-productions make bare `a` a keyword in this scope.) -/
+private theorem anyValue_mem {eta : HeapCallableTy} : forall (cs : List Ctor) (av : VTy),
+    av ∈ cs.map VTy.anyValue → normalizeAtom eta av = av := by
+  intro cs av hav
+  simp only [List.mem_map] at hav
+  obtain ⟨c, -, rfl⟩ := hav
+  rfl
+
+private theorem objT_mem {eta : HeapCallableTy} : forall (av : VTy),
+    av ∈ objT → normalizeAtom eta av = av := by
+  intro av hav
+  simp only [objT, List.mem_cons, List.mem_nil_iff, or_false] at hav
+  rcases hav with rfl | rfl <;> rfl
+
+private theorem boolSing_fixed {eta : HeapCallableTy} : forall (b : Bool),
+    normalizeAtom eta (.isValue (.boolean b)) = .isValue (.boolean b) := by
+  intro b
+  rfl
+
+example : forall eta : HeapCallableTy, SigTableFixed eta corpusSigs := by
+  intro eta p hp
+  simp only [corpusSigs, List.mem_cons, List.mem_nil_iff, or_false] at hp
+  rcases hp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    | rfl | rfl | rfl | rfl | rfl
+  all_goals
+    intro pend hpend
+    rcases List.mem_cons.mp hpend with rfl | hp2
+    · intro av hav
+      first
+      | exact anyValue_mem langTags av hav
+      | exact anyValue_mem anyTags av hav
+      | exact objT_mem av hav
+      | (rcases List.mem_append.mp hav with h | h
+         · exact objT_mem av h
+         · rcases List.mem_singleton.mp h with rfl
+           exact boolSing_fixed Bool.true)
+      | exact anyValue_mem [Ctor.undef, Ctor.null, Ctor.bool, Ctor.num, Ctor.str] av hav
+      | exact anyValue_mem [Ctor.undef] av hav
+      | exact anyValue_mem [Ctor.num] av hav
+      | exact anyValue_mem [Ctor.str] av hav
+      | exact anyValue_mem [Ctor.bool] av hav
+    · first
+      | (rcases List.mem_singleton.mp hp2 with rfl
+         exact True.intro)
+      | exact absurd hp2 (by simp)
+
+example : forall eta : HeapCallableTy, SigTableFixed eta closeSigs := by
+  intro eta p hp
+  simp only [closeSigs, List.mem_singleton] at hp
+  rcases hp with rfl
+  intro pend hpend
+  rcases List.mem_cons.mp hpend with rfl | hp2
+  · intro av hav
+    exact anyValue_mem langTags av hav
+  · exact absurd hp2 (by simp)
+
+example : forall eta : HeapCallableTy, SigTableFixed eta callSigs := by
+  intro eta p hp
+  simp only [callSigs, List.mem_singleton] at hp
+  rcases hp with rfl
+  intro pend hpend
+  rcases List.mem_cons.mp hpend with rfl | hp2
+  · intro av hav
+    exact anyValue_mem langTags av hav
+  · rcases List.mem_singleton.mp hp2 with rfl
+    exact True.intro
+
+example : forall eta : HeapCallableTy, SigTableFixed eta neverSigs := by
+  intro eta p hp
+  simp only [neverSigs, List.mem_singleton] at hp
+  rcases hp with rfl
+  intro pend hpend
+  rcases List.mem_cons.mp hpend with rfl | hp2
+  · intro av hav
+    exact anyValue_mem langTags av hav
+  · exact absurd hp2 (by simp)
+
+example : forall eta : HeapCallableTy, SigTableFixed eta badThrowSigs := by
+  intro eta p hp
+  simp only [badThrowSigs, List.mem_singleton] at hp
+  rcases hp with rfl
+  intro pend hpend
+  rcases List.mem_cons.mp hpend with rfl | hp2
+  · intro av hav
+    exact anyValue_mem langTags av hav
+  · exact absurd hp2 (by simp)
+
+example : forall eta : HeapCallableTy, SigTableFixed eta goodThrowSigs := by
+  intro eta p hp
+  simp only [goodThrowSigs, List.mem_singleton] at hp
+  rcases hp with rfl
+  intro pend hpend
+  rcases List.mem_cons.mp hpend with rfl | hp2
+  · intro av hav
+    exact anyValue_mem langTags av hav
+  · rcases List.mem_singleton.mp hp2 with rfl
+    exact True.intro
 '''
 out = ["import metalanguage", ""]
 entries = []
