@@ -17997,35 +17997,6 @@ theorem specLe_trans {a b c : TCResult} (h1 : specLe a b) (h2 : specLe b c) :
               obtain ⟨z, hz, hle2⟩ := h2 u hu
               exact ⟨z, hz, worldLe_trans hle hle2⟩
 
-/-- The merge's componentwise covering: if both components' refined
-    results are covered (the STRICT specLe), so is their merge. This
-    is the flows-case core of the design-fuel lift (case48's
-    kForStart arm): once the refined loop's reject-escape is
-    discharged (the fuel/rounds argument), this lemma finishes the
-    arm. -/
-theorem mergeTC_specLe {a' a b' b : TCResult}
-    (ha : specLe a' a) (hb : specLe b' b) :
-    specLe (mergeTC a' b') (mergeTC a b) := by
-  cases a with
-  | reject s w => simp only [mergeTC, specLe]
-  | flows fa =>
-      cases b with
-      | reject s w => simp only [mergeTC, specLe]
-      | flows fb =>
-          cases a' with
-          | reject s w => exact ha.elim
-          | flows fa' =>
-              cases b' with
-              | reject s w => exact hb.elim
-              | flows fb' =>
-                  intro v hv
-                  simp only [mergeTC, fallsOf, List.mem_append] at hv
-                  rcases hv with h | h
-                  · obtain ⟨u, hu, hle⟩ := ha v h
-                    exact ⟨u, List.mem_append.mpr (Or.inl hu), hle⟩
-                  · obtain ⟨u, hu, hle⟩ := hb v h
-                    exact ⟨u, List.mem_append.mpr (Or.inr hu), hle⟩
-
 theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List Instr)
     (hsc : sigParamsClosed sigs) :
     ∀ (w' : World), worldLe w' w →
@@ -18690,7 +18661,7 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                               -- the design fuel never fuel-0-rejects.
                               -- Composing those into checkLoopIter's
                               -- fuel-recursion closes this arm (then
-                              -- mergeTC_specLe finishes it).
+                              -- specLe_merge finishes it).
                               sorry
                           | undef | null | bool | num | str | obj _ | desc =>
                               exact absurd (atomCov_tmoves hac) (by simp [tmovesV])
