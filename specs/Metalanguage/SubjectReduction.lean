@@ -16474,6 +16474,21 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
       exact ih1 u' s why hJu'
 
 set_option maxHeartbeats 4000000 in
+/-- The hmsgB of checkLoopIter_reject_descend: the BODY's reject
+    never carries the loop's own site — the site-provenance's ifuel
+    bound (ifuel s ≤ sfuel body) contradicts the kForStart site's
+    fuel (sfuel body + 4). -/
+theorem checkSeq_body_notLoopSite (sigs : SigTable) (r : Ty)
+    (x : «String») (body : List Instr) (w : World)
+    (s : Instr) (why : «String»)
+    (h : checkSeq sigs r w body = TCResult.reject s why) :
+    s ≠ Instr.kForStart x body := by
+  intro hs
+  have hb := checkSeq_reject_site_bound sigs r w body s why h
+  rw [hs] at hb
+  simp only [ifuel] at hb
+  omega
+
 /-! ## THE FUEL-DOMINATION LAYER (the relaxed motive's two mixed
 cases). The strict loop motive is FALSE at universal fuel (see
 StrictMotiveCounterexample): the motive2 of checkSeq_specialize
