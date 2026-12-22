@@ -530,13 +530,9 @@ theorem joinRound_canon (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
 /- envLe's transitivity now lives in SubjectReduction (the SR-side
     preorder machinery; LoopFuel sees it through the import). -/
 
-/-- The loop's ONE-STEP round correspondence (the fuel bridge's
-    base): on the unstable branch, the loop's recursive subcall's
-    world is exactly the joinRound of the current world — the same
-    step the iterRound iterates. The full correspondence (the j-th
-    recursive round's world = the j-th iterRound) follows by
-    induction on j along the unstable chain; the stable/reject
-    branches truncate it. -/
+/- envLe's transitivity now lives in SubjectReduction (the SR-side
+    preorder machinery; LoopFuel sees it through the import). -/
+
 theorem loop_unstable_step (sigs : SigTable) (r : Ty)
     (η : HeapCallableTy) (writes : List «String»)
     (body rest : List Instr) (site : Instr) (fuel : Nat) (Γ : TyEnv)
@@ -1138,6 +1134,44 @@ theorem eraseDups_round_stable (l m : List VTy) (hnd : l.Nodup) :
     (case58/60 of the specialize induction). -/
 
 /- ## THE JOIN COVARIANCE. -/
+
+
+/-! ### The reorder-convergence's np-lifted form (the conversion's core). -/
+
+/-- The 2-round binding fixity (the envStable-conversion's
+    order-half): re-joining the SAME gen into a Nodup
+    notPresent-containing binding leaves the join's binding FIXED.
+    This is eraseDups_round_stable lifted over the join's
+    notPresent-head: both leading notPresents drop (each is in its
+    tail's dedup), reducing to the same-gen stability. Composed
+    with the no-late-new's atom-stabilization (the same-SET), the
+    same-GEN hypothesis is the body-level sourcing obligation;
+    under it the loop's binding is fixed from the next round, so
+    the loop's envStable fires by round |writes|+2 — under the
+    design fuel. -/
+theorem eraseDups_round_stable_np (b gen : Ty)
+    (hnd : b.Nodup) (hnp : VTy.notPresent ∈ b) :
+    eraseDups (VTy.notPresent :: ((eraseDups (VTy.notPresent :: (b ++ gen))) ++ gen))
+      = eraseDups (VTy.notPresent :: (b ++ gen)) := by
+  have key : ∀ (l : Ty), VTy.notPresent ∈ l →
+      eraseDups (VTy.notPresent :: l) = eraseDups l := by
+    intro l hl
+    have hmem : VTy.notPresent ∈ eraseDups l :=
+      (mem_eraseDups _ _).mpr hl
+    show (let rest := eraseDups l
+          if rest.contains VTy.notPresent then rest
+          else VTy.notPresent :: rest) = _
+    rw [if_pos (List.contains_iff_mem.mpr hmem)]
+  have h2 : eraseDups (VTy.notPresent :: (b ++ gen)) = eraseDups (b ++ gen) :=
+    key _ (List.mem_append.mpr (Or.inl hnp))
+  calc eraseDups (VTy.notPresent :: ((eraseDups (VTy.notPresent :: (b ++ gen))) ++ gen))
+      = eraseDups ((eraseDups (VTy.notPresent :: (b ++ gen))) ++ gen) := by
+        have hmem : VTy.notPresent ∈ (eraseDups (VTy.notPresent :: (b ++ gen))) ++ gen :=
+          List.mem_append.mpr (Or.inl ((mem_eraseDups _ _).mpr List.mem_cons_self))
+        exact key _ hmem
+    _ = eraseDups ((eraseDups (b ++ gen)) ++ gen) := by rw [h2]
+    _ = eraseDups (b ++ gen) := eraseDups_round_stable b gen hnd
+    _ = eraseDups (VTy.notPresent :: (b ++ gen)) := h2.symm
 
 /-- A joinBinding output carries its input's name. -/
 theorem joinBinding_out_fst (η : HeapCallableTy) (Γ : TyEnv)
