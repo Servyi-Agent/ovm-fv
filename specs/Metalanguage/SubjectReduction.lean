@@ -10906,6 +10906,27 @@ the worldLe/envLe/envCov of the joined worlds); the
 checkSeq_specialize loop cases consume them directly. LoopFuel
 imports these from here. -/
 /-- A successful lookup witnesses a pair in the list. -/
+theorem tyLookup_ne_none_of_mem : ∀ (Γ : TyEnv) (x : «String») (t : Ty),
+    (x, t) ∈ Γ → tyLookup Γ x ≠ none := by
+  intro Γ
+  induction Γ with
+  | nil => intro x t h; exact absurd h (by simp)
+  | cons hd Γ ih =>
+      obtain ⟨n, t₀⟩ := hd
+      intro x t h
+      show (if n == x then some t₀ else tyLookup Γ x) ≠ none
+      cases hnx : n == x with
+      | true => simp
+      | false =>
+          refine ih x t ?_
+          rcases List.mem_cons.mp h with he | htl
+          · exact absurd he (by
+              intro hxy
+              injection hxy with h1
+              rw [← h1] at hnx
+              simp at hnx)
+          · exact htl
+
 theorem tyLookup_some_mem : ∀ (Γ : TyEnv) (x : «String») (t : Ty),
     tyLookup Γ x = some t → (x, t) ∈ Γ := by
   intro Γ

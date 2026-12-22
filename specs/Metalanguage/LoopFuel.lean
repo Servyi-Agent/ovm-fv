@@ -1173,6 +1173,83 @@ theorem eraseDups_round_stable_np (b gen : Ty)
     _ = eraseDups (b ++ gen) := eraseDups_round_stable b gen hnd
     _ = eraseDups (VTy.notPresent :: (b ++ gen)) := h2.symm
 
+
+set_option maxHeartbeats 2000000 in
+/-- THE TWO-ROUND JOIN FIXITY (the rounds-bound's core): if the
+    second round collects the SAME generalized list g as the
+    first (the same-gen), the written binding is FIXED —
+    eraseDups_round_stable_np threaded through the joinBinding's
+    shape and the append-lookup. The same-gen is the body-level
+    sourcing obligation (the falls' collected determinism past
+    the atom-stable round). -/
+theorem loopJoinEnv_two_round_fixity {η : HeapCallableTy}
+    {Γ : TyEnv} {falls1 falls2 : Worlds} {xs : List «String»}
+    {x : «String»} {b g : Ty}
+    (hx : x ∈ xs)
+    (hb : tyLookup Γ x = some b)
+    (hnd : b.Nodup) (hnp : VTy.notPresent ∈ b)
+    (hgen1 : generalizeTy η ((falls1.flatMap (fun u =>
+        match tyLookup u.Γ x with
+        | some t => [t]
+        | none => [])).flatten) = g)
+    (hgen2 : generalizeTy η ((falls2.flatMap (fun u =>
+        match tyLookup u.Γ x with
+        | some t => [t]
+        | none => [])).flatten) = g) :
+    tyLookup (loopJoinEnv η (loopJoinEnv η Γ falls1 xs) falls2 xs) x
+      = tyLookup (loopJoinEnv η Γ falls1 xs) x := by
+  have hne : ∀ (Γ' : TyEnv) (fs : Worlds),
+      tyLookup (xs.filterMap (joinBinding η Γ' fs)) x ≠ none := by
+    intro Γ' fs
+    have hpair : (x, eraseDups (VTy.notPresent ::
+        ((tyLookup Γ' x).getD [] ++ generalizeTy η ((fs.flatMap (fun u =>
+          match tyLookup u.Γ x with
+          | some t => [t]
+          | none => [])).flatten)))) ∈ xs.filterMap (joinBinding η Γ' fs) :=
+      List.mem_filterMap.mpr ⟨x, hx, rfl⟩
+    exact tyLookup_ne_none_of_mem _ x _ hpair
+  have hJ1 : ∃ bind1 : Ty, tyLookup (xs.filterMap (joinBinding η Γ falls1)) x
+      = some bind1 ∧ bind1 = eraseDups (VTy.notPresent :: (b ++ g)) := by
+    cases hJ1 : tyLookup (xs.filterMap (joinBinding η Γ falls1)) x with
+    | none => exact absurd hJ1 (hne _ _)
+    | some bind1 =>
+        refine ⟨bind1, rfl, ?_⟩
+        have hpair1 : (x, bind1) ∈ xs.filterMap (joinBinding η Γ falls1) :=
+          tyLookup_some_mem _ x bind1 hJ1
+        have hval1 := joinBinding_shape' η Γ falls1 xs x bind1 hpair1
+        rw [show (tyLookup Γ x).getD [] = b from by rw [hb]; rfl] at hval1
+        rw [← hgen1]
+        exact hval1
+  obtain ⟨bind1, hJ1, hval1⟩ := hJ1
+  have hlk1 : tyLookup (loopJoinEnv η Γ falls1 xs) x = some bind1 := by
+    rw [loopJoinEnv_eq, tyLookup_append, hJ1]
+    rfl
+  rw [loopJoinEnv_eq, tyLookup_append]
+  cases hJ2 : tyLookup (xs.filterMap
+      (joinBinding η (loopJoinEnv η Γ falls1 xs) falls2)) x with
+  | none => exact absurd hJ2 (hne _ _)
+  | some bind2 =>
+      show some bind2 = tyLookup (loopJoinEnv η Γ falls1 xs) x
+      rw [hlk1]
+      have hpair2 : (x, bind2) ∈ xs.filterMap
+          (joinBinding η (loopJoinEnv η Γ falls1 xs) falls2) :=
+        tyLookup_some_mem _ x bind2 hJ2
+      have hval2 := joinBinding_shape' η (loopJoinEnv η Γ falls1 xs)
+        falls2 xs x bind2 hpair2
+      rw [show (tyLookup (loopJoinEnv η Γ falls1 xs) x).getD []
+            = bind1 from by rw [hlk1]; rfl] at hval2
+      -- the fixity chain in small steps (avoiding whole-goal rewrites)
+      have hbb : bind2 = bind1 := by
+        calc bind2 = eraseDups (VTy.notPresent :: (bind1 ++ g)) := by
+              rw [← hgen2]; exact hval2
+          _ = eraseDups (VTy.notPresent ::
+                ((eraseDups (VTy.notPresent :: (b ++ g))) ++ g)) := by
+              rw [hval1]
+          _ = eraseDups (VTy.notPresent :: (b ++ g)) :=
+              eraseDups_round_stable_np b g hnd hnp
+          _ = bind1 := hval1.symm
+      rw [hbb]
+
 /-- A joinBinding output carries its input's name. -/
 theorem joinBinding_out_fst (η : HeapCallableTy) (Γ : TyEnv)
     (falls : Worlds) (y : «String») (out : «String» × Ty)
