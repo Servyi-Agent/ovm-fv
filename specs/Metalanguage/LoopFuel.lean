@@ -1174,6 +1174,46 @@ theorem eraseDups_round_stable_np (b gen : Ty)
     _ = eraseDups (VTy.notPresent :: (b ++ gen)) := h2.symm
 
 
+/-- The leading notPresent drops when it re-occurs in the tail
+    (the join's np-head is always in the dedup'd tail). -/
+theorem eraseDups_np_drop {l : Ty} (hnp : VTy.notPresent ∈ l) :
+    eraseDups (VTy.notPresent :: l) = eraseDups l := by
+  have hmem : VTy.notPresent ∈ eraseDups l :=
+    (mem_eraseDups _ _).mpr hnp
+  show (let rest := eraseDups l
+        if rest.contains VTy.notPresent then rest
+        else VTy.notPresent :: rest) = _
+  rw [if_pos (List.contains_iff_mem.mpr hmem)]
+
+/-- THE GENERAL TWO-ROUND FIXITY (Nodup-only): the same-gen
+    re-join keeps the binding fixed, WITHOUT the np-membership
+    hypothesis. Case-split: np ∈ b (the np-lifted lemma) or
+    np ∉ b (the leading np drops since it re-occurs in the
+    first join's output; the round_stable applies at np :: b,
+    which IS Nodup). This resolves the np-corner: the FIRST
+    round's input binding may lack the np-head (the original
+    environment); rounds ≥ 1 have it automatically. -/
+theorem eraseDups_two_round_gen (b gen : Ty) (hnd : b.Nodup) :
+    eraseDups (VTy.notPresent :: ((eraseDups (VTy.notPresent :: (b ++ gen))) ++ gen))
+      = eraseDups (VTy.notPresent :: (b ++ gen)) := by
+  by_cases hnp : VTy.notPresent ∈ b
+  · exact eraseDups_round_stable_np b gen hnd hnp
+  · have hnd' : (VTy.notPresent :: b).Nodup :=
+      List.nodup_cons.mpr ⟨hnp, hnd⟩
+    have hnpB1 : VTy.notPresent ∈ eraseDups (VTy.notPresent :: (b ++ gen)) :=
+      (mem_eraseDups _ _).mpr (by simp)
+    have hnpB1' : VTy.notPresent ∈
+        eraseDups (VTy.notPresent :: (b ++ gen)) ++ gen :=
+      List.mem_append.mpr (Or.inl hnpB1)
+    have hstep : eraseDups (VTy.notPresent ::
+        (eraseDups (VTy.notPresent :: (b ++ gen)) ++ gen))
+        = eraseDups (eraseDups (VTy.notPresent :: (b ++ gen)) ++ gen) :=
+      eraseDups_np_drop hnpB1'
+    rw [hstep]
+    show eraseDups ((eraseDups ((VTy.notPresent :: b) ++ gen)) ++ gen)
+        = eraseDups ((VTy.notPresent :: b) ++ gen)
+    exact eraseDups_round_stable (VTy.notPresent :: b) gen hnd'
+
 set_option maxHeartbeats 2000000 in
 /-- THE TWO-ROUND JOIN FIXITY (the rounds-bound's core): if the
     second round collects the SAME generalized list g as the
@@ -1186,8 +1226,8 @@ theorem loopJoinEnv_two_round_fixity {η : HeapCallableTy}
     {Γ : TyEnv} {falls1 falls2 : Worlds} {xs : List «String»}
     {x : «String»} {b g : Ty}
     (hx : x ∈ xs)
-    (hb : tyLookup Γ x = some b)
-    (hnd : b.Nodup) (hnp : VTy.notPresent ∈ b)
+    (hb : (tyLookup Γ x).getD [] = b)
+    (hnd : b.Nodup)
     (hgen1 : generalizeTy η ((falls1.flatMap (fun u =>
         match tyLookup u.Γ x with
         | some t => [t]
@@ -1217,7 +1257,7 @@ theorem loopJoinEnv_two_round_fixity {η : HeapCallableTy}
         have hpair1 : (x, bind1) ∈ xs.filterMap (joinBinding η Γ falls1) :=
           tyLookup_some_mem _ x bind1 hJ1
         have hval1 := joinBinding_shape' η Γ falls1 xs x bind1 hpair1
-        rw [show (tyLookup Γ x).getD [] = b from by rw [hb]; rfl] at hval1
+        rw [hb] at hval1
         rw [← hgen1]
         exact hval1
   obtain ⟨bind1, hJ1, hval1⟩ := hJ1
@@ -1246,11 +1286,51 @@ theorem loopJoinEnv_two_round_fixity {η : HeapCallableTy}
                 ((eraseDups (VTy.notPresent :: (b ++ g))) ++ g)) := by
               rw [hval1]
           _ = eraseDups (VTy.notPresent :: (b ++ g)) :=
-              eraseDups_round_stable_np b g hnd hnp
+              eraseDups_two_round_gen b g hnd
           _ = bind1 := hval1.symm
       rw [hbb]
 
-/-- A joinBinding output carries its input's name. -/
+/-- THE envStable LIFT: the per-x two-round fixities compose
+    into the loop's exit test. For x ∉ writes the join is
+    constant (loopJoinEnv_const); for x ∈ writes the two-round
+    fixity gives the lookup equality; the envStable's domain
+    (the appended pairs) is covered by the two cases. The
+    per-x hypotheses: the input binding's Nodup (automatic for
+    join-produced bindings past round 1; the np-corner resolved
+    by the case-split in eraseDups_two_round_gen) and the
+    same-gen. -/
+theorem envStable_two_round {η : HeapCallableTy}
+    {Γ : TyEnv} {falls1 falls2 : Worlds} {xs : List «String»}
+    (hper : ∀ x ∈ xs,
+      ((tyLookup Γ x).getD []).Nodup ∧
+      ∃ g : Ty,
+        generalizeTy η ((falls1.flatMap (fun u =>
+          match tyLookup u.Γ x with
+          | some t => [t]
+          | none => [])).flatten) = g ∧
+        generalizeTy η ((falls2.flatMap (fun u =>
+          match tyLookup u.Γ x with
+          | some t => [t]
+          | none => [])).flatten) = g) :
+    envStable (loopJoinEnv η (loopJoinEnv η Γ falls1 xs) falls2 xs)
+              (loopJoinEnv η Γ falls1 xs) = true := by
+  unfold envStable
+  refine List.all_eq_true.mpr ?_
+  intro p hp
+  obtain ⟨x, -⟩ := p
+  by_cases hx : x ∈ xs
+  · obtain ⟨hnd, g, hgen1, hgen2⟩ := hper x hx
+    have hfx := loopJoinEnv_two_round_fixity (η := η) (Γ := Γ)
+      (falls1 := falls1) (falls2 := falls2) (xs := xs) (x := x)
+      (b := (tyLookup Γ x).getD []) (g := g) hx rfl hnd hgen1 hgen2
+    simp [hfx]
+  · have h2 : tyLookup (loopJoinEnv η (loopJoinEnv η Γ falls1 xs)
+        falls2 xs) x
+        = tyLookup (loopJoinEnv η Γ falls1 xs) x :=
+      loopJoinEnv_const η (loopJoinEnv η Γ falls1 xs) falls2 xs x
+        (fun h => hx h)
+    simp [h2]
+
 theorem joinBinding_out_fst (η : HeapCallableTy) (Γ : TyEnv)
     (falls : Worlds) (y : «String») (out : «String» × Ty)
     (h : joinBinding η Γ falls y = some out) : out.1 = y := by
