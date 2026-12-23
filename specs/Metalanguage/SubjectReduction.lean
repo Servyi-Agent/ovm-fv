@@ -18687,17 +18687,32 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                               -- refined's join legitimately taking more
                               -- rounds than the fuel allows.
                               --
-                              -- The missing piece is the FUEL BRIDGE: the
-                              -- loop's round-j world's Γ is (definitionally,
-                              -- round-1) the iterRound of the joinRound
-                              -- step; LoopFuel's joinRound_no_late_new +
-                              -- joinRound_canon give the stabilization by
-                              -- |writes|+1 rounds, and design_fuel_sufficient
-                              -- dominates that — so the refined's loop at
-                              -- the design fuel never fuel-0-rejects.
-                              -- Composing those into checkLoopIter's
-                              -- fuel-recursion closes this arm (then
-                              -- specLe_merge finishes it).
+                              -- THE FUEL BRIDGE IS NOW PROVEN (conditional):
+                              -- LoopFuel's loop_no_stab_reject_pairGen —
+                              -- under the same-gen sourcing, the binding
+                              -- Nodup, and hmsgB/hmsgT, the loop at fuel
+                              -- ≥ 2 NEVER rejects with the stabilization
+                              -- message (the base: the round-1's stability
+                              -- FORCED by envStable_two_round; the step:
+                              -- the IH at the joined world). The design
+                              -- fuel (16|W|+8 ≥ 2) dominates.
+                              --
+                              -- THE REMAINING ASSEMBLY (the interface
+                              -- design): the ih1's escape-form (∃ s w,
+                              -- B' = reject s w) doesn't carry the
+                              -- message, so the wrapper can't be applied
+                              -- through it directly; and the OTHER
+                              -- reject-modes (the body's/rest's at the
+                              -- anyT/joined pairs) need the coverage
+                              -- that the kForStart's induction doesn't
+                              -- hand this arm. The fix: the
+                              -- motive-conjunction — the motive2
+                              -- strengthened to also carry the body's
+                              -- (and rest's) strict monotonicity (case58
+                              -- has the body's IH internally as hib and
+                              -- can output the conjunction). Then:
+                              -- specLe_merge (ih2 …) (the mode analysis
+                              -- closing every reject-mode) finishes.
                               sorry
                           | undef | null | bool | num | str | obj _ | desc =>
                               exact absurd (atomCov_tmoves hac) (by simp [tmovesV])
