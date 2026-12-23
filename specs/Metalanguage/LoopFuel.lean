@@ -1790,6 +1790,8 @@ theorem gen_part_subsumed {η : HeapCallableTy} {sigs : SigTable}
 
 /- ## THE STRUCTURE DISCHARGE'S ORDER-FORM (the suffix). -/
 
+/- ## THE STRUCTURE DISCHARGE'S ORDER-FORM (the suffix). -/
+
 /-- A Nodup list is the eraseDups's fixed point. -/
 theorem eraseDups_idem_nodup : ∀ (l : Ty), l.Nodup → eraseDups l = l := by
   intro l
@@ -1815,12 +1817,76 @@ theorem struct_of_suffix {B g : Ty} (hnd : B.Nodup)
     ∃ l', l'.Nodup ∧ B = eraseDups (l' ++ g) := by
   refine ⟨l, ?_, ?_⟩
   · have : (l ++ g).Nodup := by rw [← hsuffix]; exact hnd
-    have := (List.nodup_append.mp this).1
-    exact this
+    exact (List.nodup_append.mp this).1
   · rw [hsuffix]
     exact (eraseDups_idem_nodup (l ++ g) (by rw [← hsuffix]; exact hnd)).symm
 
-/- ## THE BINDING STABILITY AT THE BOUND (the loop's exit test). -/
+/-- THE JOIN'S LITERAL SUFFIX: the join's binding at a written
+    variable LITERALLY ends with its OWN gen part (the round's
+    collected generalizations), with the filtered current part
+    as the Nodup prefix. Via the np-drop + the append-filter
+    decomposition + the gen's deduped fixed-point. -/
+theorem joinBinding_suffix {η : HeapCallableTy} {Γ : TyEnv}
+    {falls : Worlds} {xs : List «String»} {x : «String»}
+    {binding : Ty}
+    (hnd : ((tyLookup Γ x).getD []).Nodup)
+    (hnp : VTy.notPresent ∈ (tyLookup Γ x).getD [])
+    (hpair : (x, binding) ∈ xs.filterMap (joinBinding η Γ falls)) :
+    ∃ l : Ty, l.Nodup ∧
+      binding = l ++ generalizeTy η ((falls.flatMap (fun u =>
+        match tyLookup u.Γ x with
+        | some t => [t]
+        | none => [])).flatten) := by
+  have hshape := joinBinding_shape' η Γ falls xs x binding hpair
+  rw [hshape]
+  refine ⟨((tyLookup Γ x).getD []).filter
+      (fun a => !(generalizeTy η ((falls.flatMap (fun u =>
+        match tyLookup u.Γ x with
+        | some t => [t]
+        | none => [])).flatten)).contains a), filter_nodup _ hnd, ?_⟩
+  have hnp' : VTy.notPresent ∈ (tyLookup Γ x).getD [] ++
+      generalizeTy η ((falls.flatMap (fun u =>
+        match tyLookup u.Γ x with
+        | some t => [t]
+        | none => [])).flatten) :=
+    List.mem_append.mpr (Or.inl hnp)
+  have hndgen : (generalizeTy η ((falls.flatMap (fun u =>
+      match tyLookup u.Γ x with
+      | some t => [t]
+      | none => [])).flatten)).Nodup :=
+    eraseDups_nodup _
+  calc eraseDups (VTy.notPresent ::
+      ((tyLookup Γ x).getD [] ++ generalizeTy η
+        ((falls.flatMap (fun u =>
+          match tyLookup u.Γ x with
+          | some t => [t]
+          | none => [])).flatten)))
+      = eraseDups ((tyLookup Γ x).getD [] ++ generalizeTy η
+          ((falls.flatMap (fun u =>
+            match tyLookup u.Γ x with
+            | some t => [t]
+            | none => [])).flatten)) :=
+        eraseDups_np_drop hnp'
+    _ = ((tyLookup Γ x).getD []).filter (fun a =>
+          !(generalizeTy η ((falls.flatMap (fun u =>
+            match tyLookup u.Γ x with
+            | some t => [t]
+            | none => [])).flatten)).contains a)
+        ++ eraseDups (generalizeTy η ((falls.flatMap (fun u =>
+          match tyLookup u.Γ x with
+          | some t => [t]
+          | none => [])).flatten)) :=
+        eraseDups_append_filter _ _ hnd
+    _ = ((tyLookup Γ x).getD []).filter (fun a =>
+          !(generalizeTy η ((falls.flatMap (fun u =>
+            match tyLookup u.Γ x with
+            | some t => [t]
+            | none => [])).flatten)).contains a)
+        ++ generalizeTy η ((falls.flatMap (fun u =>
+          match tyLookup u.Γ x with
+          | some t => [t]
+          | none => [])).flatten) := by
+          rw [eraseDups_idem_nodup _ hndgen]
 
 /-- The envStable test holds at the identity. -/
 theorem envStable_refl (Γ : TyEnv) : envStable Γ Γ = true := by
