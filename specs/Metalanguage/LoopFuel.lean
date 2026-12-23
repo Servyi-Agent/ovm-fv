@@ -1563,6 +1563,116 @@ theorem loopJoinEnv_two_round_fixity {η : HeapCallableTy}
           _ = bind1 := hval1.symm
       rw [hbb]
 
+/- ## THE ORDER-FREE FIXITY (the structure-condition form). -/
+
+/-- THE ORDER-FREE TWO-ROUND FIXITY: if the stable binding B's
+    last-occurrence structure ends in the round's gen (B =
+    eraseDups (l ++ gen) with l Nodup), then re-joining the
+    same gen leaves B unchanged — WITHOUT requiring the gen
+    lists' equality with the previous round's gen: the wave's
+    member-subsumption (the gen's atoms already in B) plus the
+    structure is enough. This weakens the same-gen obligation
+    to the STRUCTURE condition: the binding's gen-suffix is the
+    CURRENT round's gen. -/
+theorem eraseDups_round_fixity {B g : Ty}
+    (hnp : VTy.notPresent ∈ B)
+    (l : Ty) (hl : l.Nodup)
+    (hstruct : B = eraseDups (l ++ g)) :
+    eraseDups (VTy.notPresent :: (B ++ g)) = B := by
+  rw [hstruct] at hnp ⊢
+  have hnp' : VTy.notPresent ∈ eraseDups (l ++ g) ++ g :=
+    List.mem_append.mpr (Or.inl hnp)
+  rw [eraseDups_np_drop hnp']
+  exact eraseDups_round_stable l g hl
+
+/-- THE envStable LIFT (the STRUCTURE-condition form): the per-x
+    fixities under the wave-compatible structure — the first
+    join's binding ENDS IN the second round's gen (the
+    member-subsumption + the order) — compose into the loop's
+    exit test. -/
+theorem envStable_two_round' {η : HeapCallableTy}
+    {Γ : TyEnv} {falls1 falls2 : Worlds} {xs : List «String»}
+    (hper : ∀ x ∈ xs,
+      ∃ l : Ty, l.Nodup ∧
+        (tyLookup (loopJoinEnv η Γ falls1 xs) x).getD []
+          = eraseDups (l ++ generalizeTy η
+              ((falls2.flatMap (fun u =>
+                match tyLookup u.Γ x with
+                | some t => [t]
+                | none => [])).flatten))) :
+    envStable (loopJoinEnv η (loopJoinEnv η Γ falls1 xs) falls2 xs)
+              (loopJoinEnv η Γ falls1 xs) = true := by
+  unfold envStable
+  refine List.all_eq_true.mpr ?_
+  intro p hp
+  obtain ⟨x, -⟩ := p
+  by_cases hx : x ∈ xs
+  · obtain ⟨l, hl, hbind1⟩ := hper x hx
+    -- the level-1 pair exists
+    obtain ⟨bind1, hs1⟩ := joinBinding_always η Γ falls1 x
+    have hp1 : (x, bind1) ∈ xs.filterMap
+        (joinBinding η Γ falls1) :=
+      List.mem_filterMap.mpr ⟨x, hx, hs1⟩
+    have hshape1 := joinBinding_shape' η Γ falls1 xs x bind1 hp1
+    -- the level-2 pair exists
+    obtain ⟨bind2, hs2⟩ :=
+      joinBinding_always η (loopJoinEnv η Γ falls1 xs) falls2 x
+    have hp2 : (x, bind2) ∈ xs.filterMap
+        (joinBinding η (loopJoinEnv η Γ falls1 xs) falls2) :=
+      List.mem_filterMap.mpr ⟨x, hx, hs2⟩
+    have hshape2 := joinBinding_shape' η (loopJoinEnv η Γ falls1 xs)
+      falls2 xs x bind2 hp2
+    -- the level-1 lookup at x is some bind1
+    have hlk1 : tyLookup (loopJoinEnv η Γ falls1 xs) x = some bind1 := by
+      rw [loopJoinEnv_eq, tyLookup_append]
+      cases hJ1 : tyLookup (xs.filterMap (joinBinding η Γ falls1)) x with
+      | none => exact absurd hJ1 (tyLookup_mem_some _ x bind1 hp1)
+      | some b =>
+          have hpairb : (x, b) ∈ xs.filterMap (joinBinding η Γ falls1) :=
+            tyLookup_some_mem _ x b hJ1
+          have hshapeb := joinBinding_shape' η Γ falls1 xs x b hpairb
+          have : b = bind1 := by rw [hshapeb, hshape1]
+          rw [this]
+          rfl
+    -- the level-2 lookup at x is some bind2
+    have hlk2 : tyLookup (loopJoinEnv η (loopJoinEnv η Γ falls1 xs)
+        falls2 xs) x = some bind2 := by
+      rw [loopJoinEnv_eq, tyLookup_append]
+      cases hJ2 : tyLookup (xs.filterMap
+          (joinBinding η (loopJoinEnv η Γ falls1 xs) falls2)) x with
+      | none => exact absurd hJ2 (tyLookup_mem_some _ x bind2 hp2)
+      | some b =>
+          have hpairb : (x, b) ∈ xs.filterMap
+              (joinBinding η (loopJoinEnv η Γ falls1 xs) falls2) :=
+            tyLookup_some_mem _ x b hJ2
+          have hshapeb := joinBinding_shape' η (loopJoinEnv η Γ
+            falls1 xs) falls2 xs x b hpairb
+          have : b = bind2 := by rw [hshapeb, hshape2]
+          rw [this]
+          rfl
+    -- the np is in bind1
+    have hnp : VTy.notPresent ∈ (tyLookup (loopJoinEnv η Γ falls1 xs)
+        x).getD [] := by
+      rw [hlk1]
+      show VTy.notPresent ∈ bind1
+      rw [hshape1, mem_eraseDups]
+      exact List.mem_cons.mpr (Or.inl rfl)
+    -- the round fixity
+    have hbb : bind2 = bind1 := by
+      rw [hshape2, hlk1]
+      rw [hlk1] at hnp hbind1
+      exact eraseDups_round_fixity hnp l hl hbind1
+    show tyLookup (loopJoinEnv η (loopJoinEnv η Γ falls1 xs) falls2 xs) x
+        == tyLookup (loopJoinEnv η Γ falls1 xs) x
+    rw [hlk2, hlk1, hbb]
+    simp
+  · have h2 : tyLookup (loopJoinEnv η (loopJoinEnv η Γ falls1 xs)
+        falls2 xs) x
+        = tyLookup (loopJoinEnv η Γ falls1 xs) x :=
+      loopJoinEnv_const η (loopJoinEnv η Γ falls1 xs) falls2 xs x
+        (fun h => hx h)
+    simp [h2]
+
 /-- THE envStable LIFT: the per-x two-round fixities compose
     into the loop's exit test. For x ∉ writes the join is
     constant (loopJoinEnv_const); for x ∈ writes the two-round
@@ -1753,6 +1863,58 @@ theorem joinRound_stable_at_bound {η : HeapCallableTy}
           rw [hres2] at hg2
           simp only [fallsOf] at hg2
           exact ⟨hnd x hx, g, hg1, hg2⟩
+
+/-- THE EXIT TEST AT THE BOUND (the structure-condition form):
+    under the per-x structure obligation — the (N-1)-th
+    iterate's join's binding at x ENDS IN the N-th round's gen
+    (binding = eraseDups (l ++ gen(collected at the N-th)) with
+    l Nodup) — the round at the bound's iterate is the
+    fixpoint: envStable holds. This weakens the same-gen to the
+    WAVE-COMPATIBLE form: the gen's atoms already in the
+    binding (the wave) plus the structure (the gen is the
+    binding's suffix) — no comparison with the PREVIOUS round's
+    gen needed. -/
+theorem joinRound_stable_at_bound' {η : HeapCallableTy}
+    {sigs : SigTable} {r : Ty} {body : List Instr}
+    {writes : List «String»} {σ : List Ty} {Γ₀ : TyEnv}
+    {fb1 fb2 : Flows}
+    (hN : 1 ≤ bigBound Γ₀ writes)
+    (h1 : checkSeq sigs r
+        { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
+            (bigBound Γ₀ writes - 1) Γ₀, σ := σ } body
+        = TCResult.flows fb1)
+    (h2 : checkSeq sigs r
+        { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
+            (bigBound Γ₀ writes) Γ₀, σ := σ } body
+        = TCResult.flows fb2)
+    (hstruct : ∀ x ∈ writes, ∃ l : Ty, l.Nodup ∧
+      (tyLookup (loopJoinEnv η (iterRound (joinRound η sigs r
+        body writes σ) (bigBound Γ₀ writes - 1) Γ₀)
+        fb1.falls writes) x).getD []
+        = eraseDups (l ++ generalizeTy η
+            ((fb2.falls.flatMap (fun u =>
+              match tyLookup u.Γ x with
+              | some t => [t]
+              | none => [])).flatten))) :
+    envStable (joinRound η sigs r body writes σ
+        (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes) Γ₀))
+      (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes) Γ₀) = true := by
+  have hN1 : bigBound Γ₀ writes - 1 + 1 = bigBound Γ₀ writes := by omega
+  have hiter : iterRound (joinRound η sigs r body writes σ)
+      (bigBound Γ₀ writes) Γ₀
+      = joinRound η sigs r body writes σ
+        (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes - 1) Γ₀) := by
+    conv => lhs; rw [← hN1]
+    simp only [iterRound]
+  rw [hiter] at h2
+  rw [hiter]
+  simp only [joinRound, h1] at h2
+  simp only [joinRound, h1, h2]
+  exact envStable_two_round' (falls1 := fb1.falls)
+    (falls2 := fb2.falls) (xs := writes) hstruct
 
 /-- THE LOOP-LEVEL WRAPPER (the pair-gen form): under the
     same-gen at every unstable pair, the binding Nodup, and the
