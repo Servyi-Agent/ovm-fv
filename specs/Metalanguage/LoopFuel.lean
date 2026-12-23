@@ -1788,6 +1788,38 @@ theorem gen_part_subsumed {η : HeapCallableTy} {sigs : SigTable}
   exact no_late_new_at_bigBound h4 hsource hconst hbt
     (bigBound Γ₀ writes + 1) x g (by omega) hx hgN1
 
+/- ## THE STRUCTURE DISCHARGE'S ORDER-FORM (the suffix). -/
+
+/-- A Nodup list is the eraseDups's fixed point. -/
+theorem eraseDups_idem_nodup : ∀ (l : Ty), l.Nodup → eraseDups l = l := by
+  intro l
+  induction l with
+  | nil => intro _; rfl
+  | cons a as ih =>
+      intro hnd
+      have hnas : ¬ a ∈ as := (List.nodup_cons.mp hnd).1
+      have hndas : as.Nodup := (List.nodup_cons.mp hnd).2
+      show (let rest := eraseDups as
+        if rest.contains a then rest else a :: rest) = _
+      rw [ih hndas]
+      simp only [List.contains_iff_mem, if_neg hnas]
+
+/-- The suffix-partition: if the binding B (Nodup) LITERALLY
+    ends with the gen list g (B = l ++ g), then the structure
+    condition holds (B = eraseDups (l ++ g), l Nodup). This
+    reduces the structure discharge to the pure ORDER fact:
+    the binding's gen-suffix IS the current round's gen, as a
+    literal list suffix. -/
+theorem struct_of_suffix {B g : Ty} (hnd : B.Nodup)
+    (l : Ty) (hsuffix : B = l ++ g) :
+    ∃ l', l'.Nodup ∧ B = eraseDups (l' ++ g) := by
+  refine ⟨l, ?_, ?_⟩
+  · have : (l ++ g).Nodup := by rw [← hsuffix]; exact hnd
+    have := (List.nodup_append.mp this).1
+    exact this
+  · rw [hsuffix]
+    exact (eraseDups_idem_nodup (l ++ g) (by rw [← hsuffix]; exact hnd)).symm
+
 /- ## THE BINDING STABILITY AT THE BOUND (the loop's exit test). -/
 
 /-- The envStable test holds at the identity. -/
@@ -1864,6 +1896,26 @@ theorem joinRound_stable_at_bound {η : HeapCallableTy}
           simp only [fallsOf] at hg2
           exact ⟨hnd x hx, g, hg1, hg2⟩
 
+/-- The join's binding at any written variable is Nodup (the
+    join's eraseDups construction). -/
+theorem loopJoinEnv_binding_nodup {η : HeapCallableTy} {Γ : TyEnv}
+    {falls : Worlds} {xs : List «String»} {x : «String»}
+    (hx : x ∈ xs) :
+    ((tyLookup (loopJoinEnv η Γ falls xs) x).getD []).Nodup := by
+  obtain ⟨binding, hs⟩ := joinBinding_always η Γ falls x
+  have hpair : (x, binding) ∈ xs.filterMap (joinBinding η Γ falls) :=
+    List.mem_filterMap.mpr ⟨x, hx, hs⟩
+  have hshape := joinBinding_shape' η Γ falls xs x binding hpair
+  rw [loopJoinEnv_eq, tyLookup_append]
+  cases hJ : tyLookup (xs.filterMap (joinBinding η Γ falls)) x with
+  | none => exact absurd hJ (tyLookup_mem_some _ x binding hpair)
+  | some b =>
+      have hpairb : (x, b) ∈ xs.filterMap (joinBinding η Γ falls) :=
+        tyLookup_some_mem _ x b hJ
+      have hshapeb := joinBinding_shape' η Γ falls xs x b hpairb
+      rw [hshapeb]
+      exact eraseDups_nodup _
+
 /-- THE EXIT TEST AT THE BOUND (the structure-condition form):
     under the per-x structure obligation — the (N-1)-th
     iterate's join's binding at x ENDS IN the N-th round's gen
@@ -1915,6 +1967,51 @@ theorem joinRound_stable_at_bound' {η : HeapCallableTy}
   simp only [joinRound, h1, h2]
   exact envStable_two_round' (falls1 := fb1.falls)
     (falls2 := fb2.falls) (xs := writes) hstruct
+
+/-- THE EXIT TEST AT THE BOUND (the suffix form — the FINAL
+    order-fact interface): under the per-x SUFFIX obligation —
+    the (N-1)-th iterate's binding at x LITERALLY ends with the
+    N-th round's gen (binding = l ++ gen(collected at the
+    N-th)) — the round at the bound's iterate is the fixpoint.
+    The binding's Nodup is automatic (the join's eraseDups), so
+    the ONLY remaining body-level fact is the literal suffix:
+    the binding's gen-suffix IS the current round's gen. -/
+theorem joinRound_stable_at_bound'' {η : HeapCallableTy}
+    {sigs : SigTable} {r : Ty} {body : List Instr}
+    {writes : List «String»} {σ : List Ty} {Γ₀ : TyEnv}
+    {fb1 fb2 : Flows}
+    (hN : 1 ≤ bigBound Γ₀ writes)
+    (h1 : checkSeq sigs r
+        { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
+            (bigBound Γ₀ writes - 1) Γ₀, σ := σ } body
+        = TCResult.flows fb1)
+    (h2 : checkSeq sigs r
+        { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
+            (bigBound Γ₀ writes) Γ₀, σ := σ } body
+        = TCResult.flows fb2)
+    (hsuffix : ∀ x ∈ writes, ∃ l : Ty,
+      (tyLookup (loopJoinEnv η (iterRound (joinRound η sigs r
+        body writes σ) (bigBound Γ₀ writes - 1) Γ₀)
+        fb1.falls writes) x).getD []
+        = l ++ generalizeTy η
+            ((fb2.falls.flatMap (fun u =>
+              match tyLookup u.Γ x with
+              | some t => [t]
+              | none => [])).flatten)) :
+    envStable (joinRound η sigs r body writes σ
+        (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes) Γ₀))
+      (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes) Γ₀) = true := by
+  refine joinRound_stable_at_bound' hN h1 h2 ?_
+  intro x hx
+  obtain ⟨l, hbind⟩ := hsuffix x hx
+  obtain ⟨l', hl', hstruct⟩ :=
+    struct_of_suffix (loopJoinEnv_binding_nodup (η := η)
+      (Γ := iterRound (joinRound η sigs r body writes σ)
+        (bigBound Γ₀ writes - 1) Γ₀) (falls := fb1.falls)
+      (xs := writes) hx) l hbind
+  exact ⟨l', hl', hstruct⟩
 
 /-- THE LOOP-LEVEL WRAPPER (the pair-gen form): under the
     same-gen at every unstable pair, the binding Nodup, and the
