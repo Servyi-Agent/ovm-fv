@@ -589,6 +589,82 @@ theorem joinRound_envLe {η : HeapCallableTy} {sigs : SigTable} {r : Ty}
         · -- the coarse's body rejects: both rounds are the identity
           next s why hrej => exact hle
 
+/-- The round's one-step envCov-monotonicity (the twin of
+    joinRound_envLe): the same four cases, with
+    loopJoinEnv_envCov in the both-flow case. -/
+theorem joinRound_envCov {η : HeapCallableTy} {sigs : SigTable} {r : Ty}
+    {body : List Instr} {writes : List «String»} {σ : List Ty}
+    {Γ' Γ : TyEnv}
+    (hΓ : envCov η Γ' Γ)
+    (hbody : specLe (checkSeq sigs r { η := η, Γ := Γ', σ := σ } body)
+                     (checkSeq sigs r { η := η, Γ := Γ, σ := σ } body))
+    (hbodyR : ∀ (s : Instr) (why : «String»),
+      checkSeq sigs r { η := η, Γ := Γ, σ := σ } body
+        = TCResult.reject s why →
+      ∃ s' why', checkSeq sigs r { η := η, Γ := Γ', σ := σ } body
+        = TCResult.reject s' why') :
+    envCov η (joinRound η sigs r body writes σ Γ')
+            (joinRound η sigs r body writes σ Γ) := by
+  unfold joinRound
+  split
+  · next fb' hfb' =>
+      split
+      · next fb hfb =>
+          rw [hfb', hfb] at hbody
+          have hcov : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls, envCov η v'.Γ u.Γ := by
+            intro v' hv'
+            have heta : v'.η = η := checkSeq_falls_eta sigs r
+              { η := η, Γ := Γ', σ := σ } body v' (by rw [hfb']; exact hv')
+            obtain ⟨u, hu, hle'⟩ := hbody v' hv'
+            exact ⟨u, hu, heta ▸ hle'.2.2.2.1⟩
+          exact loopJoinEnv_envCov (falls' := fb'.falls) (falls := fb.falls)
+            (xs := writes) hΓ hcov
+      · next s why hrej =>
+          obtain ⟨s', why', hrej'⟩ := hbodyR s why hrej
+          rw [hrej'] at hfb'
+          exact absurd hfb' (by simp)
+  · next s' why' hrej' =>
+      split
+      · next fb hfb =>
+          rw [hfb, hrej'] at hbody
+          exact False.elim hbody
+      · next s why hrej => exact hΓ
+
+/-- THE K-FOLD COMPOSITION (the trivial induction): under the
+    body's monotonicity and reject-propagation at EVERY iterated
+    pair, the one-step composes — the refined's k-th iterate is
+    envLe-AND-envCov below the coarse's. This is the fixed-
+    iteration loop's monotonicity core: no fuel, no escape —
+    just the composed one-step. -/
+theorem joinRound_iter_mono {η : HeapCallableTy} {sigs : SigTable} {r : Ty}
+    {body : List Instr} {writes : List «String»} {σ : List Ty}
+    {Γ' Γ : TyEnv}
+    (hle : envLe Γ' Γ)
+    (hcovΓ : envCov η Γ' Γ)
+    (hbody : ∀ (Γ1' Γ1 : TyEnv), envLe Γ1' Γ1 → envCov η Γ1' Γ1 →
+      specLe (checkSeq sigs r { η := η, Γ := Γ1', σ := σ } body)
+             (checkSeq sigs r { η := η, Γ := Γ1, σ := σ } body))
+    (hbodyR : ∀ (Γ1' Γ1 : TyEnv), envLe Γ1' Γ1 → envCov η Γ1' Γ1 →
+      ∀ (s : Instr) (why : «String»),
+      checkSeq sigs r { η := η, Γ := Γ1, σ := σ } body
+        = TCResult.reject s why →
+      ∃ s' why', checkSeq sigs r { η := η, Γ := Γ1', σ := σ } body
+        = TCResult.reject s' why') :
+    ∀ (k : Nat),
+      envLe (iterRound (joinRound η sigs r body writes σ) k Γ')
+            (iterRound (joinRound η sigs r body writes σ) k Γ)
+      ∧ envCov η (iterRound (joinRound η sigs r body writes σ) k Γ')
+            (iterRound (joinRound η sigs r body writes σ) k Γ) := by
+  intro k
+  induction k with
+  | zero => exact ⟨hle, hcovΓ⟩
+  | succ k ih =>
+      obtain ⟨ihle, ihcov⟩ := ih
+      refine ⟨joinRound_envLe ihle ihcov
+          (hbody _ _ ihle ihcov) (hbodyR _ _ ihle ihcov), ?_⟩
+      exact joinRound_envCov ihcov
+        (hbody _ _ ihle ihcov) (hbodyR _ _ ihle ihcov)
+
 theorem loop_unstable_step (sigs : SigTable) (r : Ty)
     (η : HeapCallableTy) (writes : List «String»)
     (body rest : List Instr) (site : Instr) (fuel : Nat) (Γ : TyEnv)
