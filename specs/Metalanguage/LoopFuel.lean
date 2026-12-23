@@ -873,6 +873,128 @@ theorem joinRound_no_late_new (η : HeapCallableTy) (sigs : SigTable)
   no_late_new (joinRound_grows η sigs r body writes σ)
     (joinRound_canon η sigs r body writes σ) h4 hsource writes hconst
 
+/- ## THE SAME-GEN BRIDGE (the body-level obligation's engine). -/
+
+/-- The genAtom's MONOTONICITY on the grid, for normalize-FIXED
+    atoms: a moves to c implies the generalization of a moves
+    to the generalization of c. The fixedness excludes the
+    obj-singleton corner (where the static tagOf and the
+    heap-aware generalization diverge: normalizeAtom sends
+    isValue (obj loc) to anyValue (obj (η loc)), so such atoms
+    are never normalize-fixed). This is the atom-level engine of
+    the same-gen bridge: the falls' atoms (normalize-fixed by
+    the checker's push discipline), covered by the stable
+    binding's atoms, generalize INTO the stable binding's
+    classes. -/
+theorem genAtom_mono_fixed (η : HeapCallableTy) : ∀ (a c : VTy),
+    normalizeAtom η a = a → tmovesV a c = true →
+    tmovesV (generalizeAtom η a) (generalizeAtom η c) = true := by
+  intro a
+  induction a with
+  | complN p ih =>
+      intro c hfixa h
+      have hfixp : normalizeAtom η p = p := by injection hfixa
+      cases c with
+      | complN q =>
+          simp only [tmovesV, generalizeAtom] at *
+          exact ih q hfixp h
+      | _ => simp_all [tmovesV, generalizeAtom]
+  | complT =>
+      intro c hfixa h
+      cases c with
+      | complT => simpa [tmovesV, generalizeAtom] using h
+      | _ => simp_all [tmovesV, generalizeAtom]
+  | anyValue c' =>
+      intro c hfixa h
+      cases c with
+      | anyValue c'' => simpa [tmovesV, generalizeAtom] using h
+      | _ => simp_all [tmovesV, generalizeAtom]
+  | isValue v =>
+      intro c hfixa h
+      by_cases hvobj : ∃ (loc : Nat), v = .obj loc
+      · obtain ⟨loc, hvloc⟩ := hvobj
+        rw [hvloc] at hfixa
+        exact absurd hfixa (by simp [normalizeAtom])
+      · cases c with
+        | isValue w =>
+            have hvw : v = w := eq_of_beq h
+            subst hvw
+            cases v <;> simp_all [tmovesV, generalizeAtom, tagOf]
+        | anyValue c'' =>
+            cases v <;> cases c'' <;>
+              simp_all [tmovesV, generalizeAtom, tagOf]
+        | _ => simp_all [tmovesV, generalizeAtom]
+  | desc fs =>
+      intro c hfixa h
+      cases c with
+      | desc fs' => simpa [tmovesV, generalizeAtom] using h
+      | anyValue c'' =>
+          cases c'' <;> simp_all [tmovesV, generalizeAtom]
+      | _ => simp_all [tmovesV, generalizeAtom]
+  | notPresent =>
+      intro c hfixa h
+      cases c with
+      | notPresent => simpa [tmovesV, generalizeAtom] using h
+      | _ => simp_all [tmovesV, generalizeAtom]
+
+/-- The same-gen's SUBSET HALF (the second round's additions are
+    subsumed): if the falls' binding atoms are normalize-FIXED
+    (the checker's push discipline), and every atom of the
+    falls' collected binding at x moves to a genAtom-FIXED atom
+    of the stable binding B (the coverage), then every atom of
+    the falls' generalized additions also moves to an atom of B
+    — the gen-covariance through the grid monotonicity. -/
+theorem gen_covered_of_covered {η : HeapCallableTy} {falls : Worlds}
+    {x : «String»} {B : Ty}
+    (hfixa : ∀ u ∈ falls, ∀ a ∈ (tyLookup u.Γ x).getD [],
+      normalizeAtom η a = a)
+    (hfix : ∀ c ∈ B, generalizeAtom η c = c)
+    (hcov : ∀ u ∈ falls, ∀ a ∈ (tyLookup u.Γ x).getD [],
+      ∃ c ∈ B, tmovesV a c = true) :
+    ∀ g ∈ generalizeTy η ((falls.flatMap (fun u =>
+      match tyLookup u.Γ x with
+      | some t => [t]
+      | none => [])).flatten),
+      ∃ c ∈ B, tmovesV g c = true := by
+  intro g hg
+  rw [generalizeTy] at hg
+  have hmap : g ∈ List.map (generalizeAtom η)
+      ((falls.flatMap (fun u =>
+      match tyLookup u.Γ x with
+      | some t => [t]
+      | none => [])).flatten) :=
+    (mem_eraseDups g _).mp hg
+  obtain ⟨a', ha', hge⟩ := List.mem_map.mp hmap
+  -- a' is in some fall's binding at x
+  have hflat : ∃ u ∈ falls, ∃ t, tyLookup u.Γ x = some t ∧ a' ∈ t := by
+    simp only [List.mem_flatMap, List.mem_flatten] at ha'
+    obtain ⟨l, hl, hal⟩ := ha'
+    obtain ⟨u, hu, hul⟩ := hl
+    refine ⟨u, hu, ?_⟩
+    cases hlk : tyLookup u.Γ x with
+    | some t =>
+        rw [hlk] at hul
+        simp only at hul
+        have hlt : l = t := by
+          rcases List.mem_cons.mp hul with h | htl
+          · exact h
+          · exact absurd htl (by simp)
+        exact ⟨t, rfl, hlt ▸ hal⟩
+    | none =>
+        rw [hlk] at hul
+        simp only at hul
+        exact absurd hul (by simp)
+  obtain ⟨u, hu, t, hlk, hmem⟩ := hflat
+  have hget : (tyLookup u.Γ x).getD [] = t := by
+    rw [hlk]; rfl
+  have hmem' : a' ∈ (tyLookup u.Γ x).getD [] := by
+    rw [hget]; exact hmem
+  obtain ⟨c, hcB, hle⟩ := hcov u hu a' hmem'
+  have hfixa' : normalizeAtom η a' = a' := hfixa u hu a' hmem'
+  exact ⟨c, hcB, by
+    rw [← hge, ← hfix c hcB]
+    exact genAtom_mono_fixed η a' c hfixa' hle⟩
+
 /- ## THE PRODUCT-BOUND STABILITY (the atom level). -/
 
 /-- The design bound ((|writes|+1) × |big types|) dominates the
