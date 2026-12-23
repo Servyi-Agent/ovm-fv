@@ -1331,6 +1331,141 @@ theorem envStable_two_round {η : HeapCallableTy}
         (fun h => hx h)
     simp [h2]
 
+
+/-- THE LOOP-LEVEL WRAPPER (the pair-gen form): under the
+    same-gen at every unstable pair, the binding Nodup, and the
+    message-distinctness, the loop at fuel ≥ 2 NEVER rejects
+    with the stabilization message. The step (fuel ≥ 3): the
+    unstable branch recurses at fuel−1 ≥ 2 — the IH at the
+    joined world. The base (fuel = 2): the round-1's stability
+    is FORCED by the same-gen + envStable_two_round (the
+    unstable branch at the joined world is contradicted). -/
+theorem loop_no_stab_reject_pairGen (sigs : SigTable) (r : Ty)
+    (η : HeapCallableTy) (writes : List «String»)
+    (body rest : List Instr) (site : Instr)
+    (hsamegen : ∀ (Γ : TyEnv) (fb fb' : Flows),
+      checkSeq sigs r { η := η, Γ := Γ, σ := [] } body = TCResult.flows fb →
+      checkSeq sigs r
+        { η := η, Γ := loopJoinEnv η Γ fb.falls writes, σ := [] } body
+        = TCResult.flows fb' →
+      worldsStacksEmpty fb.falls = true →
+      envStable (loopJoinEnv η Γ fb.falls writes) Γ ≠ true →
+      ∀ x ∈ writes,
+        ((fb.falls.flatMap (fun u =>
+          match tyLookup u.Γ x with
+          | some t => [t]
+          | none => [])).flatten
+        = (fb'.falls.flatMap (fun u =>
+          match tyLookup u.Γ x with
+          | some t => [t]
+          | none => [])).flatten))
+    (hnd : ∀ (Γ : TyEnv) (x : «String»), x ∈ writes →
+      ((tyLookup Γ x).getD []).Nodup)
+    (hmsgB : ∀ (Γ : TyEnv) (s : Instr) (why : «String»),
+      checkSeq sigs r { η := η, Γ := Γ, σ := [] } body
+        = TCResult.reject s why →
+      s ≠ site ∨ why ≠ "loop invariant did not stabilize")
+    (hmsgT : ∀ (Γ : TyEnv) (s : Instr) (why : «String»),
+      checkSeq sigs r { η := η, Γ := Γ, σ := [] } rest
+        = TCResult.reject s why →
+      s ≠ site ∨ why ≠ "loop invariant did not stabilize") :
+    ∀ (F : Nat) (Γ : TyEnv), 2 ≤ F →
+      checkLoopIter sigs r { η := η, Γ := Γ, σ := [] } writes body
+          rest site F
+        ≠ TCResult.reject site "loop invariant did not stabilize" := by
+  intro F
+  induction F with
+  | zero => intro Γ hΓ; omega
+  | succ F ih =>
+      intro Γ _
+      intro hcon
+      rw [checkLoopIter] at hcon
+      split at hcon
+      · next s why hrb =>
+          injection hcon with h1 h2
+          rw [h1, h2] at hrb
+          obtain hne | hnw := hmsgB Γ site
+            "loop invariant did not stabilize" hrb
+          · exact absurd rfl hne
+          · exact absurd rfl hnw
+      · next fb hfb =>
+          dsimp only at hcon
+          split at hcon
+          · next hstacks =>
+              split at hcon
+              · next hst =>
+                  -- the STABLE branch: the tail's verdict
+                  split at hcon
+                  · next fr htail =>
+                      exact absurd hcon (by simp)
+                  · next res hres =>
+                      obtain hne | hnw := hmsgT
+                        (loopJoinEnv η Γ fb.falls writes) site
+                        "loop invariant did not stabilize" hcon
+                      · exact absurd rfl hne
+                      · exact absurd rfl hnw
+              · next hst =>
+                  -- the UNSTABLE branch: the recursion at F
+                  by_cases hF2 : 2 ≤ F
+                  · exact ih (loopJoinEnv η Γ fb.falls writes) hF2 hcon
+                  · -- the BASE (F = 1): the round-1's stability FORCED
+                    have hF1 : F = 1 := by omega
+                    subst hF1
+                    rw [checkLoopIter] at hcon
+                    split at hcon
+                    · next s why hrb =>
+                        injection hcon with h1 h2
+                        rw [h1, h2] at hrb
+                        obtain hne | hnw := hmsgB
+                          (loopJoinEnv η Γ fb.falls writes) site
+                          "loop invariant did not stabilize" hrb
+                        · exact absurd rfl hne
+                        · exact absurd rfl hnw
+                    · next fb' hfb' =>
+                        dsimp only at hcon
+                        split at hcon
+                        · next hstacks' =>
+                            split at hcon
+                            · next hst' =>
+                                -- the round-1 STABLE: the tail's verdict
+                                split at hcon
+                                · next fr htail =>
+                                    exact absurd hcon (by simp)
+                                · next res hres =>
+                                    obtain hne | hnw := hmsgT
+                                      (loopJoinEnv η
+                                        (loopJoinEnv η Γ fb.falls writes)
+                                        fb'.falls writes) site
+                                      "loop invariant did not stabilize" hcon
+                                    · exact absurd rfl hne
+                                    · exact absurd rfl hnw
+                            · next hst' =>
+                                -- the round-1 UNSTABLE — CONTRADICTED:
+                                -- the same-gen forces the envStable
+                                have hstab1 : envStable
+                                    (loopJoinEnv η
+                                      (loopJoinEnv η Γ fb.falls writes)
+                                      fb'.falls writes)
+                                    (loopJoinEnv η Γ fb.falls writes)
+                                    = true :=
+                                  envStable_two_round (Γ := Γ)
+                                    (falls1 := fb.falls)
+                                    (falls2 := fb'.falls)
+                                    (xs := writes)
+                                    (fun x hx => ⟨hnd Γ x hx,
+                                      ⟨generalizeTy η ((fb.falls.flatMap (fun u =>
+                                        match tyLookup u.Γ x with
+                                        | some t => [t]
+                                        | none => [])).flatten), rfl,
+                                      (congrArg (generalizeTy η)
+                                        (hsamegen Γ fb fb' hfb hfb'
+                                          hstacks hst x hx)).symm⟩⟩)
+                                exact hst' hstab1
+                        · -- stacks FALSE at the round-1: the message differs
+                          exact absurd hcon (by simp)
+          · -- stacks FALSE at the round-0: the message differs
+            exact absurd hcon (by simp)
+
 theorem joinBinding_out_fst (η : HeapCallableTy) (Γ : TyEnv)
     (falls : Worlds) (y : «String») (out : «String» × Ty)
     (h : joinBinding η Γ falls y = some out) : out.1 = y := by
