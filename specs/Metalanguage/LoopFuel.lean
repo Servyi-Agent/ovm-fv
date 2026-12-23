@@ -533,6 +533,62 @@ theorem joinRound_canon (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
 /- envLe's transitivity now lives in SubjectReduction (the SR-side
     preorder machinery; LoopFuel sees it through the import). -/
 
+/-- THE ROUND'S ONE-STEP MONOTONICITY: under the body's
+    monotonicity (the specLe) and the reject-propagation (the
+    coarse's body's reject forces the refined's — the checker's
+    rejects are monotone: more precision only adds rejects), the
+    refined's round's join is envLe-below the coarse's round's
+    join. The both-flow case is loopJoinEnv_envLe_full; the
+    refined-reject/coarse-flows case is impossible (specLe
+    (reject) (flows) = False); the refined-flows/coarse-reject
+    case is excluded by the reject-propagation; the both-reject
+    case is the input envLe (the round is the identity). -/
+theorem joinRound_envLe {η : HeapCallableTy} {sigs : SigTable} {r : Ty}
+    {body : List Instr} {writes : List «String»} {σ : List Ty}
+    {Γ' Γ : TyEnv}
+    (hle : envLe Γ' Γ)
+    (hcovΓ : envCov η Γ' Γ)
+    (hbody : specLe (checkSeq sigs r { η := η, Γ := Γ', σ := σ } body)
+                     (checkSeq sigs r { η := η, Γ := Γ, σ := σ } body))
+    (hbodyR : ∀ (s : Instr) (why : «String»),
+      checkSeq sigs r { η := η, Γ := Γ, σ := σ } body
+        = TCResult.reject s why →
+      ∃ s' why', checkSeq sigs r { η := η, Γ := Γ', σ := σ } body
+        = TCResult.reject s' why') :
+    envLe (joinRound η sigs r body writes σ Γ')
+          (joinRound η sigs r body writes σ Γ) := by
+  unfold joinRound
+  split
+  · -- the REFINED's body flows fb'
+    next fb' hfb' =>
+        split
+        · -- the coarse's body flows fb: both flow — the coverage
+          next fb hfb =>
+            rw [hfb', hfb] at hbody
+            have hcov : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls, envCov η v'.Γ u.Γ := by
+              intro v' hv'
+              have heta : v'.η = η := checkSeq_falls_eta sigs r
+                { η := η, Γ := Γ', σ := σ } body v' (by rw [hfb']; exact hv')
+              obtain ⟨u, hu, hle'⟩ := hbody v' hv'
+              exact ⟨u, hu, heta ▸ hle'.2.2.2.1⟩
+            exact loopJoinEnv_envLe_full (falls' := fb'.falls) (falls := fb.falls)
+              (xs := writes) hle hcovΓ hcov
+        · -- the coarse's body REJECTS: the reject-propagation forces
+          -- the refined's reject — contradicting the flows
+          next s why hrej =>
+            obtain ⟨s', why', hrej'⟩ := hbodyR s why hrej
+            rw [hrej'] at hfb'
+            exact absurd hfb' (by simp)
+  · -- the REFINED's body rejects
+    next s' why' hrej' =>
+        split
+        · -- the coarse's body flows: specLe (reject) (flows) = False
+          next fb hfb =>
+            rw [hfb, hrej'] at hbody
+            exact False.elim hbody
+        · -- the coarse's body rejects: both rounds are the identity
+          next s why hrej => exact hle
+
 theorem loop_unstable_step (sigs : SigTable) (r : Ty)
     (η : HeapCallableTy) (writes : List «String»)
     (body rest : List Instr) (site : Instr) (fuel : Nat) (Γ : TyEnv)
