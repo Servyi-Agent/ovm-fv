@@ -10382,8 +10382,9 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     (seq : List Instr) :
     ∀ v ∈ fallsOf (checkSeq sigs r w seq), v.η = w.η := by
   induction sigs, r, w, seq using checkSeq.induct
-  case motive2 => rename_i sigs r w writes body rest site fuel; exact (∀ v ∈ fallsOf (checkLoopIter sigs r w writes body rest site fuel), v.η = w.η : Prop)
-  case motive3 => rename_i sigs r w x body rest elems; exact (∀ v ∈ fallsOf (checkForList sigs r w x body rest elems), v.η = w.η : Prop)
+  case motive2 => rename_i sigs r w writes body rest site; exact (∀ v ∈ fallsOf (checkLoopFixed sigs r w writes body rest site), v.η = w.η : Prop)
+  case motive3 => rename_i η sigs r body writes σ Γ; exact (True : Prop)
+  case motive4 => rename_i sigs r w x body rest elems; exact (∀ v ∈ fallsOf (checkForList sigs r w x body rest elems), v.η = w.η : Prop)
   case case1 =>
     rename_i sigs r w
     intro v hv
@@ -10822,46 +10823,59 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
         exact (ih1 u v2 hv2).trans hueta
     all_goals assumption
   case case56 =>
+    rename_i sigs r w writes body rest site Γstar site' why hbody ih2 ih1
     intro v hv
-    simp only [checkLoopIter, fallsOf] at hv
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.reject site' why := hbody
+    simp only [checkLoopFixed, hb, fallsOf] at hv
     exact absurd hv (by simp)
   case case57 =>
-    rename_i sigs r w writes body rest site fuel s why hbody ih
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks fr hrest
+      ih3 ih2 ih1
     intro v hv
-    simp only [checkLoopIter, hbody, fallsOf] at hv
-    exact absurd hv (by simp)
-  case case58 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
-      fr hrest ih2 ih1
-    intro v hv
-    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
-      hstable
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
     have hr : checkSeq sigs r
-        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest
+        { η := w.η, Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
+            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes,
+          σ := w.σ } rest
         = TCResult.flows fr := hrest
-    simp only [checkLoopIter, hbody, hstacks, hst, hr, ite_true, fallsOf] at hv
-    exact ih1 v (by rw [hrest]; exact hv)
+    simp only [checkLoopFixed, hb, hstacks, hr, fallsOf] at hv
+    exact ih1 v (by rw [hr]; exact hv)
+  case case58 =>
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks hrest
+      ih3 ih2 ih1
+    intro v hv
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    simp only [checkLoopFixed, hb, hstacks] at hv
+    cases hres : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η Γstar fb.falls writes, σ := w.σ } rest with
+    | flows fr => exact absurd hres (hrest fr)
+    | reject s why =>
+        rw [hres] at hv
+        exact absurd hv (by simp [fallsOf])
   case case59 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable hrest ih2 ih1
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks ih2 ih1
     intro v hv
-    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true := hstable
-    simp only [checkLoopIter, hbody, hstacks, hst] at hv
-    cases hr : checkSeq sigs r
-        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
-    | flows fr => exact absurd hr (hrest fr)
-    | reject s why => exact absurd hv (by simp [fallsOf, hr])
-  case case60 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot ih2 ih1
-    intro v hv
-    have hnot' : ¬(envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
-        = true) := hnot
-    simp only [checkLoopIter, hbody, hstacks, if_neg hnot', fallsOf] at hv
-    exact ih1 v hv
-  case case61 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu ih
-    intro v hv
-    simp only [checkLoopIter, hbody, if_neg hneu, fallsOf] at hv
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    simp only [checkLoopFixed, hb, if_neg hstacks, fallsOf] at hv
     exact absurd hv (by simp)
+  case case60 =>
+    rename_i η sigs r body writes σ Γ a hbody ih1
+    exact True.intro
+  case case61 =>
+    rename_i η sigs r body writes σ Γ s why hbody ih1
+    exact True.intro
   case case62 =>
     rename_i sigs r w x body rest ih
     intro v hv
@@ -11066,6 +11080,30 @@ theorem loopJoinEnv_atoms_fixed (η : HeapCallableTy) (Γ : TyEnv)
           obtain ⟨b, -, hab⟩ := h2
           rw [← hab]
           exact genAtom_fixed_local η b
+
+theorem joinRound_atoms_fixed {η : HeapCallableTy} {sigs : SigTable}
+    {r : Ty} {body : List Instr} {writes : List «String»} {σ : List Ty}
+    {Γ : TyEnv}
+    (hΓ : WorldAtomsFixed η { η := η, Γ := Γ, σ := σ }) :
+    WorldAtomsFixed η
+      { η := η, Γ := joinRound η sigs r body writes σ Γ, σ := σ } := by
+  obtain ⟨hΓ', hσ⟩ := hΓ
+  refine ⟨?_, hσ⟩
+  unfold joinRound
+  split
+  · next fb hfb => exact loopJoinEnv_atoms_fixed η Γ fb.falls writes hΓ'
+  · next s why h => exact hΓ'
+
+theorem iterRound_atoms_fixed {η : HeapCallableTy} {sigs : SigTable}
+    {r : Ty} {body : List Instr} {writes : List «String»} {σ : List Ty}
+    (Γ : TyEnv) (k : Nat)
+    (h : WorldAtomsFixed η { η := η, Γ := Γ, σ := σ }) :
+    WorldAtomsFixed η
+      { η := η, Γ := iterRound (joinRound η sigs r body writes σ) k Γ,
+        σ := σ } := by
+  induction k with
+  | zero => exact h
+  | succ k ih => exact joinRound_atoms_fixed ih
 
 /-- The generic join's bindings are anyT (all class atoms, fixed). -/
 theorem genericJoinEnv_atoms_fixed (η : HeapCallableTy) (Γ : TyEnv)
@@ -11999,6 +12037,30 @@ theorem loopJoinEnv_list_clean {η : HeapCallableTy} {Γ : TyEnv} {falls : World
         · rcases List.mem_map.mp ((mem_eraseDups a _).mp h3) with ⟨b, hb, hab⟩
           rw [← hab]
           exact genAtom_out_clean b
+/- The round's env-cleanliness: the joinRound preserves the
+    EnvListClean (the flows-branch is the join's preservation,
+    the reject-branch is the identity). -/
+theorem joinRound_envClean {η : HeapCallableTy} {sigs : SigTable} {r : Ty}
+    {body : List Instr} {writes : List «String»} {σ : List Ty} {Γ : TyEnv}
+    (hΓ : EnvListClean Γ) :
+    EnvListClean (joinRound η sigs r body writes σ Γ) := by
+  unfold joinRound
+  split
+  · next fb hfb => exact loopJoinEnv_list_clean (η := η) hΓ
+  · next s why h => exact hΓ
+
+/-- The iteration's env-cleanliness: k rounds of the joinRound
+    preserve the EnvListClean (the induction on the count). -/
+theorem iterRound_envClean {η : HeapCallableTy} {sigs : SigTable} {r : Ty}
+    {body : List Instr} {writes : List «String»} {σ : List Ty}
+    (Γ : TyEnv) (k : Nat) :
+    EnvListClean Γ →
+    EnvListClean (iterRound (joinRound η sigs r body writes σ) k Γ) := by
+  intro h
+  induction k with
+  | zero => exact h
+  | succ k ih => exact joinRound_envClean ih
+
 /-- normalizeAtom preserves the atom's cleanliness (the obj-lift
     turns values into classes; lists pass through). -/
 theorem normalizeAtom_clean {η : HeapCallableTy} :
@@ -13445,11 +13507,12 @@ theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
     WorldListClean w →
     ∀ u ∈ fallsOf (checkSeq sigs r w seq), WorldListClean u := by
   induction sigs, r, w, seq using checkSeq.induct
-  case motive2 => rename_i sigs r w writes body rest site fuel; exact
+  case motive2 => rename_i sigs r w writes body rest site; exact
     (SigTableListClean sigs → WorldListClean w →
-      ∀ u ∈ fallsOf (checkLoopIter sigs r w writes body rest site fuel),
+      ∀ u ∈ fallsOf (checkLoopFixed sigs r w writes body rest site),
         WorldListClean u : Prop)
-  case motive3 => rename_i sigs r w x body rest elems; exact
+  case motive3 => rename_i η sigs r body writes σ Γ; exact (True : Prop)
+  case motive4 => rename_i sigs r w x body rest elems; exact
     (SigTableListClean sigs → WorldListClean w →
       ∀ u ∈ fallsOf (checkForList sigs r w x body rest elems),
         WorldListClean u : Prop)
@@ -13621,28 +13684,66 @@ theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
     simp only [checkSeq, fallsOf] at hu
     exact ih hsig hclean u hu
   case case56 =>
+    rename_i sigs r w writes body rest site Γstar site' why hbody ih2 ih1
     intro hsig hclean u hu
-    simp only [checkLoopIter, fallsOf] at hu
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.reject site' why := hbody
+    simp only [checkLoopFixed, hb, fallsOf] at hu
     exact absurd hu (by simp)
   case case57 =>
-    rename_i sigs r w writes body rest site fuel s why hbody ih
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks fr hrest
+      ih3 ih2 ih1
     intro hsig hclean u hu
-    simp only [checkLoopIter, hbody, fallsOf] at hu
-    exact absurd hu (by simp)
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    have hr : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
+            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes,
+          σ := w.σ } rest
+        = TCResult.flows fr := hrest
+    have hcleanJ : WorldListClean
+        { w with Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
+            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes } :=
+      ⟨loopJoinEnv_list_clean (η := w.η)
+        (iterRound_envClean (η := w.η) (sigs := sigs) (r := r)
+          (body := body) (writes := writes) (σ := w.σ) w.Γ
+          (bigBound w.Γ writes) hclean.1), hclean.2⟩
+    simp only [checkLoopFixed, hb, hstacks, hr, fallsOf] at hu
+    exact ih1 hsig hcleanJ u (by rw [hr]; exact hu)
+  case case58 =>
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks hrest
+      ih3 ih2 ih1
+    intro hsig hclean u hu
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    simp only [checkLoopFixed, hb, hstacks] at hu
+    cases hres : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η Γstar fb.falls writes, σ := w.σ } rest with
+    | flows fr => exact absurd hres (hrest fr)
+    | reject s why =>
+        rw [hres] at hu
+        exact absurd hu (by simp [fallsOf])
   case case59 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable hrest ih2 ih1
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks ih2 ih1
     intro hsig hclean u hu
-    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true := hstable
-    simp only [checkLoopIter, hbody, hstacks, hst] at hu
-    cases hr : checkSeq sigs r
-        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
-    | flows fr => exact absurd hr (hrest fr)
-    | reject s why => exact absurd hu (by simp [fallsOf, hr])
-  case case61 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu ih
-    intro hsig hclean u hu
-    simp only [checkLoopIter, hbody, if_neg hneu, fallsOf] at hu
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    simp only [checkLoopFixed, hb, if_neg hstacks, fallsOf] at hu
     exact absurd hu (by simp)
+  case case60 =>
+    rename_i η sigs r body writes σ Γ a hbody ih1
+    exact True.intro
+  case case61 =>
+    rename_i η sigs r body writes σ Γ s why hbody ih1
+    exact True.intro
   case case62 =>
     rename_i sigs r w x body rest ih
     intro hsig hclean u hu
@@ -13653,30 +13754,6 @@ theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
     intro hsig hclean u hu
     simp only [checkForList, hblock, fallsOf] at hu
     exact absurd hu (by simp)
-  case case58 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
-      fr hrest ih2 ih1
-    intro hsig hclean u hu
-    have hcleanJ : WorldListClean
-        { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } :=
-      ⟨loopJoinEnv_list_clean (η := w.η) hclean.1, hclean.2⟩
-    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
-      hstable
-    have hr : checkSeq sigs r
-        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest
-        = TCResult.flows fr := hrest
-    simp only [checkLoopIter, hbody, hstacks, hst, hr, ite_true, fallsOf] at hu
-    exact ih1 hsig hcleanJ u (by rw [hrest]; exact hu)
-  case case60 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot ih2 ih1
-    intro hsig hclean u hu
-    have hcleanJ : WorldListClean
-        { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } :=
-      ⟨loopJoinEnv_list_clean (η := w.η) hclean.1, hclean.2⟩
-    have hnot' : ¬(envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
-        = true) := hnot
-    simp only [checkLoopIter, hbody, hstacks, if_neg hnot', fallsOf] at hu
-    exact ih1 hsig hcleanJ u hu
   case case64 =>
     rename_i sigs r w x body rest v0 vs' fb hblock ih2 ih1
     intro hsig hclean u hu
@@ -13995,11 +14072,12 @@ theorem checkSeq_worlds_fixed (sigs : SigTable) (r : Ty) (w : World)
     WorldAtomsFixed w.η w →
     ∀ u ∈ fallsOf (checkSeq sigs r w seq), WorldAtomsFixed w.η u := by
   induction sigs, r, w, seq using checkSeq.induct
-  case motive2 => rename_i sigs r w writes body rest site fuel; exact
+  case motive2 => rename_i sigs r w writes body rest site; exact
     (SigTableFixed w.η sigs → WorldAtomsFixed w.η w →
-      ∀ u ∈ fallsOf (checkLoopIter sigs r w writes body rest site fuel),
+      ∀ u ∈ fallsOf (checkLoopFixed sigs r w writes body rest site),
         WorldAtomsFixed w.η u : Prop)
-  case motive3 => rename_i sigs r w x body rest elems; exact
+  case motive3 => rename_i η sigs r body writes σ Γ; exact (True : Prop)
+  case motive4 => rename_i sigs r w x body rest elems; exact
     (SigTableFixed w.η sigs → WorldAtomsFixed w.η w →
       ∀ u ∈ fallsOf (checkForList sigs r w x body rest elems),
         WorldAtomsFixed w.η u : Prop)
@@ -14464,52 +14542,67 @@ theorem checkSeq_worlds_fixed (sigs : SigTable) (r : Ty) (w : World)
           exact hueta ▸ ih1 u' (hueta.symm ▸ hsig) hfixU v hv) u hu
     all_goals assumption
   case case56 =>
+    rename_i sigs r w writes body rest site Γstar site' why hbody ih2 ih1
     intro hsig hfix u hu
-    simp only [checkLoopIter, fallsOf] at hu
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.reject site' why := hbody
+    simp only [checkLoopFixed, hb, fallsOf] at hu
     exact absurd hu (by simp)
   case case57 =>
-    rename_i sigs r w writes body rest site fuel s why hbody ih
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks fr hrest
+      ih3 ih2 ih1
     intro hsig hfix u hu
-    simp only [checkLoopIter, hbody, fallsOf] at hu
-    exact absurd hu (by simp)
-  case case58 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
-      fr hrest ih2 ih1
-    intro hsig hfix u hu
-    have hfixJ : WorldAtomsFixed w.η
-        { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } :=
-      ⟨loopJoinEnv_atoms_fixed w.η w.Γ fb.falls writes hfix.1, hfix.2⟩
-    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
-      hstable
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
     have hr : checkSeq sigs r
-        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest
+        { η := w.η, Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
+            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes,
+          σ := w.σ } rest
         = TCResult.flows fr := hrest
-    simp only [checkLoopIter, hbody, hstacks, hst, hr, ite_true, fallsOf] at hu
-    exact ih1 hsig hfixJ u (by rw [hrest]; exact hu)
-  case case59 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable hrest ih2 ih1
-    intro hsig hfix u hu
-    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true := hstable
-    simp only [checkLoopIter, hbody, hstacks, hst] at hu
-    cases hr : checkSeq sigs r
-        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
-    | flows fr => exact absurd hr (hrest fr)
-    | reject s why => exact absurd hu (by simp [fallsOf, hr])
-  case case60 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot ih2 ih1
-    intro hsig hfix u hu
     have hfixJ : WorldAtomsFixed w.η
-        { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } :=
-      ⟨loopJoinEnv_atoms_fixed w.η w.Γ fb.falls writes hfix.1, hfix.2⟩
-    have hnot' : ¬(envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
-        = true) := hnot
-    simp only [checkLoopIter, hbody, hstacks, if_neg hnot', fallsOf] at hu
-    exact ih1 hsig hfixJ u hu
-  case case61 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu ih
+        { w with Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
+            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes } :=
+      ⟨loopJoinEnv_atoms_fixed w.η (iterRound (joinRound w.η sigs r
+        body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes
+        ((iterRound_atoms_fixed (η := w.η) (sigs := sigs) (r := r)
+          (body := body) (writes := writes) (σ := w.σ) w.Γ
+          (bigBound w.Γ writes) hfix).1), hfix.2⟩
+    simp only [checkLoopFixed, hb, hstacks, hr, fallsOf] at hu
+    exact ih1 hsig hfixJ u (by rw [hr]; exact hu)
+  case case58 =>
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks hrest
+      ih3 ih2 ih1
     intro hsig hfix u hu
-    simp only [checkLoopIter, hbody, if_neg hneu, fallsOf] at hu
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    simp only [checkLoopFixed, hb, hstacks] at hu
+    cases hres : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η Γstar fb.falls writes, σ := w.σ } rest with
+    | flows fr => exact absurd hres (hrest fr)
+    | reject s why =>
+        rw [hres] at hu
+        exact absurd hu (by simp [fallsOf])
+  case case59 =>
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks ih2 ih1
+    intro hsig hfix u hu
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    simp only [checkLoopFixed, hb, if_neg hstacks, fallsOf] at hu
     exact absurd hu (by simp)
+  case case60 =>
+    rename_i η sigs r body writes σ Γ a hbody ih1
+    exact True.intro
+  case case61 =>
+    rename_i η sigs r body writes σ Γ s why hbody ih1
+    exact True.intro
   case case62 =>
     rename_i sigs r w x body rest ih
     intro hsig hfix u hu
@@ -15691,12 +15784,13 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
       ifuel s ≤ sfuel seq := by
   induction sigs, r, w, seq using checkSeq.induct
   case motive2 =>
-    rename_i sigs r w writes body rest site fuel
+    rename_i sigs r w writes body rest site
     exact (∀ (s : Instr) (why : String),
-      checkLoopIter sigs r w writes body rest site fuel
+      checkLoopFixed sigs r w writes body rest site
         = TCResult.reject s why →
         ifuel s ≤ Nat.max (ifuel site) (sfuel body + sfuel rest) : Prop)
-  case motive3 =>
+  case motive3 => rename_i η sigs r body writes σ Γ; exact (True : Prop)
+  case motive4 =>
     rename_i sigs r w x body rest elems
     exact (∀ (s : Instr) (why : String),
       checkForList sigs r w x body rest elems
@@ -16407,64 +16501,67 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
             exact Nat.le_trans (ih1 u' s why hJu') (Nat.le_add_left _ _)
     all_goals assumption
   case case56 =>
-    rename_i sigs r w writes body rest site
+    rename_i sigs r w writes body rest site Γstar site' why' hbody ih2 ih1
     intro s why h
-    simp only [checkLoopIter] at h
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.reject site' why' := hbody
+    simp only [checkLoopFixed, hb] at h
     injection h with h1 h2
     rw [← h1]
-    exact Nat.le_max_left _ _
-  case case57 =>
-    rename_i sigs r w writes body rest site fuel s1 w1 hbody ih
-    intro s why h
-    rw [checkLoopIter] at h
-    dsimp only at h
-    rw [hbody] at h
-    dsimp only at h
-    injection h with h1 h2
-    exact h1 ▸ Nat.le_trans (ih s1 w1 hbody)
+    exact Nat.le_trans (ih1 site' why' hbody)
       (Nat.le_trans (Nat.le_add_right _ _) (Nat.le_max_right _ _))
-  case case58 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
-      fr hrest ih2 ih1
+  case case57 =>
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks fr hrest
+      ih3 ih2 ih1
     intro s why h
-    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
-      hstable
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
     have hr : checkSeq sigs r
-        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest
+        { η := w.η, Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
+            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes,
+          σ := w.σ } rest
         = TCResult.flows fr := hrest
-    simp only [checkLoopIter, hbody, hstacks, hst, hr] at h
+    simp only [checkLoopFixed, hb, hstacks, hr] at h
     exact absurd h (by simp)
-  case case59 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
-      hnotail ih2 ih1
+  case case58 =>
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks hrest
+      ih3 ih2 ih1
     intro s why h
-    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
-      hstable
-    simp only [checkLoopIter, hbody, hstacks, hst] at h
-    cases hr : checkSeq sigs r
-        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
-    | flows fr => exact absurd hr (hnotail fr)
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    simp only [checkLoopFixed, hb, hstacks] at h
+    cases hres : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η Γstar fb.falls writes, σ := w.σ } rest with
+    | flows fr => exact absurd hres (hrest fr)
     | reject s2 why2 =>
-        rw [hr] at h
-        dsimp only at h
+        rw [hres] at h
         injection h with h1 h2
-        exact h1 ▸ Nat.le_trans (ih1 s2 why2 hr)
+        rw [← h1]
+        exact Nat.le_trans (ih1 s2 why2 hres)
           (Nat.le_trans (Nat.le_add_left _ _) (Nat.le_max_right _ _))
-  case case60 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot
-      ih2 ih1
+  case case59 =>
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks ih2 ih1
     intro s why h
-    have hnot' : ¬(envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ
-        = true) := hnot
-    simp only [checkLoopIter, hbody, hstacks, if_neg hnot'] at h
-    exact ih1 s why h
-  case case61 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu ih
-    intro s why h
-    simp only [checkLoopIter, hbody, if_neg hneu] at h
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    simp only [checkLoopFixed, hb, if_neg hstacks] at h
     injection h with h1 h2
     rw [← h1]
     exact Nat.le_max_left _ _
+  case case60 =>
+    rename_i η sigs r body writes σ Γ a hbody ih1
+    exact True.intro
+  case case61 =>
+    rename_i η sigs r body writes σ Γ s' why' hbody ih1
+    exact True.intro
   case case62 =>
     rename_i sigs r w x body rest ih
     intro s why h
@@ -17106,8 +17203,9 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
     ∀ (w2 : World), worldCongr w1 w2 →
       resCongr (checkSeq sigs r w1 seq) (checkSeq sigs r w2 seq) := by
   induction sigs, r, w1, seq using checkSeq.induct
-  case motive2 => rename_i sigs r w1 writes body rest site fuel; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkLoopIter sigs r w1 writes body rest site fuel) (checkLoopIter sigs r w2 writes body rest site fuel) : Prop)
-  case motive3 => rename_i sigs r w1 x body rest elems; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkForList sigs r w1 x body rest elems) (checkForList sigs r w2 x body rest elems) : Prop)
+  case motive2 => rename_i sigs r w1 writes body rest site; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkLoopFixed sigs r w1 writes body rest site) (checkLoopFixed sigs r w2 writes body rest site) : Prop)
+  case motive3 => rename_i η sigs r body writes σ Γ; exact (True : Prop)
+  case motive4 => rename_i sigs r w1 x body rest elems; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkForList sigs r w1 x body rest elems) (checkForList sigs r w2 x body rest elems) : Prop)
   case case1 =>
     rename_i sigs r w
     intro w2 hc
@@ -17537,9 +17635,8 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
             checkForList sigs r { w with σ := [] } x body rest vs
         | .anyValue .list =>
             mergeTC (checkSeq sigs r { w with σ := [] } rest)
-              (checkLoopIter sigs r { w with σ := [], Γ := (x, anyT) :: w.Γ }
-                (x :: instrsWrites body) body rest (.kForStart x body)
-                ((x :: instrsWrites body).length * 16 + 8))
+              (checkLoopFixed sigs r { w with σ := [], Γ := (x, anyT) :: w.Γ }
+                (x :: instrsWrites body) body rest (.kForStart x body))
         | _ => .reject (.kForStart x body) "for-each over a non-list")
       (fun a =>
         match a with
@@ -17547,9 +17644,8 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
             checkForList sigs r { w2 with σ := [] } x body rest vs
         | .anyValue .list =>
             mergeTC (checkSeq sigs r { w2 with σ := [] } rest)
-              (checkLoopIter sigs r { w2 with σ := [], Γ := (x, anyT) :: w2.Γ }
-                (x :: instrsWrites body) body rest (.kForStart x body)
-                ((x :: instrsWrites body).length * 16 + 8))
+              (checkLoopFixed sigs r { w2 with σ := [], Γ := (x, anyT) :: w2.Γ }
+                (x :: instrsWrites body) body rest (.kForStart x body))
         | _ => .reject (.kForStart x body) "for-each over a non-list") vacOk ?_
     intro a ha
     cases a with
@@ -18038,8 +18134,9 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
     ∀ (w' : World), worldLe w' w →
       specLe (checkSeq sigs r w' seq) (checkSeq sigs r w seq) := by
   induction sigs, r, w, seq using checkSeq.induct
-  case motive2 => rename_i sigs r w writes body rest site fuel; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLeR (checkLoopIter sigs r w' writes body rest site fuel) (checkLoopIter sigs r w writes body rest site fuel) : Prop)
-  case motive3 => rename_i sigs r w x body rest elems; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLe (checkForList sigs r w' x body rest elems) (checkForList sigs r w x body rest elems) : Prop)
+  case motive2 => rename_i sigs r w writes body rest site; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLeR (checkLoopFixed sigs r w' writes body rest site) (checkLoopFixed sigs r w writes body rest site) : Prop)
+  case motive3 => rename_i η sigs r body writes σ Γ; exact (True : Prop)
+  case motive4 => rename_i sigs r w x body rest elems; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLe (checkForList sigs r w' x body rest elems) (checkForList sigs r w x body rest elems) : Prop)
   case case1 =>
     rename_i sigs r w
     intro w' h

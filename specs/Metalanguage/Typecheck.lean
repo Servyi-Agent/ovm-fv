@@ -1521,9 +1521,8 @@ def checkSeq : SigTable → Ty → World → List Instr → TCResult
                      checkForList sigs r w₀ x body rest vs
                  | .anyValue .list =>
                      mergeTC (checkSeq sigs r w₀ rest)
-                       (checkLoopIter sigs r { w₀ with Γ := (x, anyT) :: w₀.Γ }
-                         (x :: instrsWrites body) body rest (.kForStart x body)
-                         ((x :: instrsWrites body).length * 16 + 8))
+                       (checkLoopFixed sigs r { w₀ with Γ := (x, anyT) :: w₀.Γ }
+                         (x :: instrsWrites body) body rest (.kForStart x body))
                  | _ => .reject (.kForStart x body) "for-each over a non-list")) vacOk
           | [] => .reject (.kForStart x body) "for-each over a non-list"
       | some (_ :: _) => .reject (.kForStart x body) "loop entry stack is not empty"
