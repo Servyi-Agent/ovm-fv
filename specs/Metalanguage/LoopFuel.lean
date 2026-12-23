@@ -1483,6 +1483,82 @@ theorem envStable_two_round {η : HeapCallableTy}
     simp [h2]
 
 
+/- ## THE BINDING STABILITY AT THE BOUND (the loop's exit test). -/
+
+/-- The envStable test holds at the identity. -/
+theorem envStable_refl (Γ : TyEnv) : envStable Γ Γ = true := by
+  simp [envStable]
+
+/-- THE EXIT TEST AT THE BOUND: under the body-level
+    obligations — the binding Nodup at the (N-1)-th iterate and
+    the SAME-GEN (the two consecutive rounds' falls' collected
+    atoms generalize identically at every written var) — the
+    round at the design bound's iterate is the fixpoint:
+    envStable holds, so the fixed-iteration loop's exit needs no
+    test. The reject cases are trivial (the identity round:
+    joinRound at a rejecting body is the input env). -/
+theorem joinRound_stable_at_bound {η : HeapCallableTy}
+    {sigs : SigTable} {r : Ty} {body : List Instr}
+    {writes : List «String»} {σ : List Ty} {Γ₀ : TyEnv}
+    (hN : 1 ≤ bigBound Γ₀ writes)
+    (hnd : ∀ x ∈ writes,
+      ((tyLookup (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes - 1) Γ₀) x).getD []).Nodup)
+    (hsamegen : ∀ x ∈ writes, ∃ g : Ty,
+      generalizeTy η ((fallsOf (checkSeq sigs r
+          { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
+              (bigBound Γ₀ writes - 1) Γ₀, σ := σ } body)).flatMap
+          (fun u => match tyLookup u.Γ x with
+            | some t => [t] | none => [])).flatten = g ∧
+      generalizeTy η ((fallsOf (checkSeq sigs r
+          { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
+              (bigBound Γ₀ writes) Γ₀, σ := σ } body)).flatMap
+          (fun u => match tyLookup u.Γ x with
+            | some t => [t] | none => [])).flatten = g) :
+    envStable (joinRound η sigs r body writes σ
+        (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes) Γ₀))
+      (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes) Γ₀) = true := by
+  have hN1 : bigBound Γ₀ writes - 1 + 1 = bigBound Γ₀ writes := by omega
+  have hiter : iterRound (joinRound η sigs r body writes σ)
+      (bigBound Γ₀ writes) Γ₀
+      = joinRound η sigs r body writes σ
+        (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes - 1) Γ₀) := by
+    conv => lhs; rw [← hN1]
+    simp only [iterRound]
+  rw [hiter]
+  cases hres1 : checkSeq sigs r
+      { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes - 1) Γ₀, σ := σ } body with
+  | reject s why =>
+      simp only [joinRound, hres1]
+      exact envStable_refl _
+  | flows fb1 =>
+      simp only [joinRound, hres1]
+      cases hres2 : checkSeq sigs r
+          { η := η, Γ := loopJoinEnv η (iterRound (joinRound η sigs r
+              body writes σ) (bigBound Γ₀ writes - 1) Γ₀)
+              fb1.falls writes, σ := σ } body with
+      | reject s why =>
+          simp only [joinRound, hres2]
+          exact envStable_refl _
+      | flows fb2 =>
+          simp only [joinRound, hres2]
+          refine envStable_two_round (Γ := iterRound
+            (joinRound η sigs r body writes σ)
+            (bigBound Γ₀ writes - 1) Γ₀) ?_
+          intro x hx
+          obtain ⟨g, hg1, hg2⟩ := hsamegen x hx
+          rw [hres1] at hg1
+          simp only [fallsOf] at hg1
+          rw [hiter] at hg2
+          simp only [joinRound, hres1] at hg2
+          rw [hres2] at hg2
+          simp only [fallsOf] at hg2
+          exact ⟨hnd x hx, g, hg1, hg2⟩
+
 /-- THE LOOP-LEVEL WRAPPER (the pair-gen form): under the
     same-gen at every unstable pair, the binding Nodup, and the
     message-distinctness, the loop at fuel ≥ 2 NEVER rejects
