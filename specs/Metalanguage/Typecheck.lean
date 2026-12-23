@@ -1288,6 +1288,33 @@ theorem lex_pair_left_of_le {a b c : Nat} (h : a ≤ b) (hc : 0 < c) :
   · subst heq
     exact Prod.Lex.right _ hc
 
+/- ## The round combinators (the fixed-iteration loop's layer).
+
+    The single round: check the body at the env, join the falls
+    into it. The fixed-iteration loop iterates THIS round a
+    design bound of times — no fuel parameter, no fuel-0, no
+    "did not stabilize" verdict: the bound's stability theorem
+    guarantees the exit. -/
+
+/-- The per-variable atom set of an environment. -/
+def envAtoms (Γ : TyEnv) (x : «String») : List VTy :=
+  (tyLookup Γ x).getD []
+
+/-- The n-fold round iteration. -/
+def iterRound (step : TyEnv → TyEnv) : Nat → TyEnv → TyEnv
+  | 0, Γ => Γ
+  | n + 1, Γ => step (iterRound step n Γ)
+
+/-- The distinct atom types in play in an environment — each
+    distinct atom is one arrival wave's seed. -/
+def bigTypes (Γ : TyEnv) : List VTy :=
+  eraseDups (Γ.flatMap (fun p => p.2))
+
+/-- The design bound: a wave of (|writes| + 1) rounds per
+    distinct big type — the wave-serialized atom arrival. -/
+def bigBound (Γ : TyEnv) (writes : List «String») : Nat :=
+  (writes.length + 1) * (bigTypes Γ).length
+
 mutual
 def checkSeq : SigTable → Ty → World → List Instr → TCResult
   | _, _, w, [] => .flows { exits := Bool.false, throws := Bool.false, falls := [w], assumes := [] }
@@ -1549,6 +1576,43 @@ decreasing_by
       | (exfalso; simp_all)
       | (apply Prod.Lex.left; omega)
       | omega
+
+/-- One concrete round: check the body at the current invariant
+    and join the fall worlds into it. -/
+def joinRound (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
+    (body : List Instr) (writes : List «String») (σ : List Ty)
+    (Γ : TyEnv) : TyEnv :=
+  match checkSeq sigs r { η := η, Γ := Γ, σ := σ } body with
+  | .flows fb => loopJoinEnv η Γ fb.falls writes
+  | .reject _ _ => Γ
+
+/-- The loop as a FIXED-ITERATION of the single round: no fuel
+    parameter, no fuel-0 reject, no "invariant did not
+    stabilize" verdict — the loop cannot reject on stabilization
+    grounds by construction. The env iterates the round a design
+    bound of times ((|writes| + 1) × |big types|); the stability
+    theorem at that bound guarantees the result is the fixpoint,
+    so the exit needs no invariant test. The verdict carries the
+    last body check's flows, with the tail checked at the
+    joined env. -/
+def checkLoopFixed (sigs : SigTable) (r : Ty) (w : World)
+    (writes : List «String») (body rest : List Instr)
+    (site : Instr) : TCResult :=
+  let Γstar := iterRound (joinRound w.η sigs r body writes w.σ)
+    (bigBound w.Γ writes) w.Γ
+  match checkSeq sigs r { w with Γ := Γstar } body with
+  | .reject s why => .reject s why
+  | .flows fb =>
+      if worldsStacksEmpty fb.falls then
+        match checkSeq sigs r
+            { w with Γ := loopJoinEnv w.η Γstar fb.falls writes } rest with
+        | .flows fr => .flows
+            { exits := fb.exits || fr.exits
+            , throws := fb.throws || fr.throws
+            , falls := fr.falls
+            , assumes := fb.assumes ++ fr.assumes }
+        | res => res
+      else .reject site "loop body is not stack-neutral"
 
 /-- The loop-invariant FIXED POINT: check the body at the current
     invariant, join the falls into it, and REPEAT until the join

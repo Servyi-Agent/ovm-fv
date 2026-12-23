@@ -94,14 +94,11 @@ theorem genTy_atoms_canon (η : HeapCallableTy) (t : Ty) :
 
 /- ## Layer 2: the abstract stabilization theorem. -/
 
-/-- The per-variable atom set of an environment. -/
-def envAtoms (Γ : TyEnv) (x : «String») : List VTy :=
-  (tyLookup Γ x).getD []
+/- The per-variable atom set and the n-fold round iteration
+   (envAtoms, iterRound) and the single round (joinRound) now
+   live in Typecheck — the fixed-iteration loop checkLoopFixed
+   (there) needs them at the definition level. -/
 
-/-- The n-fold round iteration. -/
-def iterRound (step : TyEnv → TyEnv) : Nat → TyEnv → TyEnv
-  | 0, Γ => Γ
-  | n + 1, Γ => step (iterRound step n Γ)
 
 /-- H1: one round only grows bindings. -/
 def RoundGrows (step : TyEnv → TyEnv) : Prop :=
@@ -404,16 +401,6 @@ theorem no_late_new {η : HeapCallableTy} {step : TyEnv → TyEnv}
     non-written-constancy obligations are the body-level
     analysis; the fuel corollary below is stated conditionally on
     them. -/
-
-/-- One concrete round: join the falls of the body checked at the
-    current environment (the eval stack is the fixed loop-entry
-    stack). -/
-def joinRound (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
-    (body : List Instr) (writes : List «String») (σ : List Ty)
-    (Γ : TyEnv) : TyEnv :=
-  match checkSeq sigs r { η := η, Γ := Γ, σ := σ } body with
-  | .flows fb => loopJoinEnv η Γ fb.falls writes
-  | .reject _ _ => Γ
 
 -- tyLookup_append now lives in SubjectReduction (the SR-side
 -- congruence layer needs it; LoopFuel sees it through the import)
@@ -885,6 +872,38 @@ theorem joinRound_no_late_new (η : HeapCallableTy) (sigs : SigTable)
         (j - 1) Γ₀) x :=
   no_late_new (joinRound_grows η sigs r body writes σ)
     (joinRound_canon η sigs r body writes σ) h4 hsource writes hconst
+
+/- ## THE PRODUCT-BOUND STABILITY (the atom level). -/
+
+/-- The design bound ((|writes|+1) × |big types|) dominates the
+    flat stabilization round (|writes|+1) whenever at least one
+    big type is in play, so the no-late-new guarantee holds at
+    the design bound: no atom arrives at any written variable at
+    or after the bound. The wave serialization only ADDS rounds
+    — the product bound is the conservative envelope. -/
+theorem no_late_new_at_bigBound {η : HeapCallableTy}
+    {sigs : SigTable} {r : Ty} {body : List Instr}
+    {writes : List «String»} {σ : List Ty}
+    {R : «String» → List «String»} {Γ₀ : TyEnv}
+    (h4 : RoundTransfer η (joinRound η sigs r body writes σ) R)
+    (hsource : RoundSource (joinRound η sigs r body writes σ) R Γ₀)
+    (hconst : ∀ (j : Nat) (y : «String»), y ∉ writes →
+      envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) y
+        = envAtoms Γ₀ y)
+    (hbt : 1 ≤ (bigTypes Γ₀).length) :
+    ∀ (j : Nat) (x : «String») (a : VTy),
+      bigBound Γ₀ writes ≤ j → x ∈ writes →
+      a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) x →
+      a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ)
+        (j - 1) Γ₀) x := by
+  intro j x a hj xW ha
+  refine joinRound_no_late_new η sigs r body writes σ R Γ₀
+    h4 hsource hconst j x a ?_ xW ha
+  have hdom : writes.length + 1 ≤
+      (writes.length + 1) * (bigTypes Γ₀).length :=
+    Nat.le_mul_of_pos_right _ hbt
+  unfold bigBound at hj
+  omega
 
 /-- The design fuel dominates the stabilization bound with 15
     rounds of slack per write. -/
