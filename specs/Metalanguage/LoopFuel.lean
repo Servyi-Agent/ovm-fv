@@ -1605,6 +1605,79 @@ theorem envStable_two_round {η : HeapCallableTy}
     simp [h2]
 
 
+/- ## THE WAVE LEMMA (the gen-images' B-membership at the bound). -/
+
+/-- THE WAVE LEMMA: every atom of the (N+1)-th round's
+    generalized additions — the gen-images of the falls at the
+    N-th iterate — is ALREADY a member of the N-th binding.
+    The round's own construction puts them into the (N+1)-th
+    join (the gen-part), and the atom stability (no_late_new
+    at the design bound) sends them back into the N-th: the
+    last round's gen-part adds nothing new — the wave has
+    fully arrived. -/
+theorem gen_part_subsumed {η : HeapCallableTy} {sigs : SigTable}
+    {r : Ty} {body : List Instr} {writes : List «String»}
+    {σ : List Ty} {R : «String» → List «String»} {Γ₀ : TyEnv}
+    {fb : Flows}
+    (h4 : RoundTransfer η (joinRound η sigs r body writes σ) R)
+    (hsource : RoundSource (joinRound η sigs r body writes σ) R Γ₀)
+    (hconst : ∀ (j : Nat) (y : «String»), y ∉ writes →
+      envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) y
+        = envAtoms Γ₀ y)
+    (hbt : 1 ≤ (bigTypes Γ₀).length)
+    (hflows : checkSeq sigs r
+        { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
+            (bigBound Γ₀ writes) Γ₀, σ := σ } body
+        = TCResult.flows fb) :
+    ∀ (x : «String»), x ∈ writes →
+      ∀ g ∈ generalizeTy η ((fb.falls.flatMap (fun u =>
+        match tyLookup u.Γ x with
+        | some t => [t]
+        | none => [])).flatten),
+        g ∈ (tyLookup (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes) Γ₀) x).getD [] := by
+  intro x hx g hg
+  -- the (N+1)-th iterate is the join of fb.falls at the N-th
+  have hiter : iterRound (joinRound η sigs r body writes σ)
+      (bigBound Γ₀ writes + 1) Γ₀
+      = loopJoinEnv η (iterRound (joinRound η sigs r body
+          writes σ) (bigBound Γ₀ writes) Γ₀) fb.falls writes := by
+    show joinRound η sigs r body writes σ _ = _
+    simp only [joinRound, hflows]
+  -- the joined pair for x exists
+  obtain ⟨binding, hsome⟩ :=
+    joinBinding_always η (iterRound (joinRound η sigs r body
+      writes σ) (bigBound Γ₀ writes) Γ₀) fb.falls x
+  have hpair : (x, binding) ∈ writes.filterMap
+      (joinBinding η (iterRound (joinRound η sigs r body
+        writes σ) (bigBound Γ₀ writes) Γ₀) fb.falls) :=
+    List.mem_filterMap.mpr ⟨x, hx, hsome⟩
+  -- g is in the (N+1)-th binding at x
+  have hgN1 : g ∈ envAtoms (iterRound (joinRound η sigs r body
+      writes σ) (bigBound Γ₀ writes + 1) Γ₀) x := by
+    show g ∈ (tyLookup (iterRound (joinRound η sigs r body
+      writes σ) (bigBound Γ₀ writes + 1) Γ₀) x).getD []
+    rw [hiter, loopJoinEnv_eq, tyLookup_append]
+    cases hJ : tyLookup (writes.filterMap (joinBinding η
+        (iterRound (joinRound η sigs r body writes σ)
+          (bigBound Γ₀ writes) Γ₀) fb.falls)) x with
+    | none => exact absurd hJ (tyLookup_mem_some _ x binding hpair)
+    | some b =>
+        have hpairb : (x, b) ∈ writes.filterMap (joinBinding η
+            (iterRound (joinRound η sigs r body writes σ)
+              (bigBound Γ₀ writes) Γ₀) fb.falls) :=
+          tyLookup_some_mem _ x b hJ
+        have hshapeb := joinBinding_shape' η (iterRound (joinRound
+          η sigs r body writes σ) (bigBound Γ₀ writes) Γ₀)
+          fb.falls writes x b hpairb
+        rw [hshapeb]
+        show g ∈ eraseDups _
+        rw [mem_eraseDups]
+        exact List.mem_cons.mpr (Or.inr (List.mem_append.mpr (Or.inr hg)))
+  -- the atom stability at the bound sends it back
+  exact no_late_new_at_bigBound h4 hsource hconst hbt
+    (bigBound Γ₀ writes + 1) x g (by omega) hx hgN1
+
 /- ## THE BINDING STABILITY AT THE BOUND (the loop's exit test). -/
 
 /-- The envStable test holds at the identity. -/
