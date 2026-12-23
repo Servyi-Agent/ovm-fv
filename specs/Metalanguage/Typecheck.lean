@@ -1585,6 +1585,7 @@ def joinRound (η : HeapCallableTy) (sigs : SigTable) (r : Ty)
   match checkSeq sigs r { η := η, Γ := Γ, σ := σ } body with
   | .flows fb => loopJoinEnv η Γ fb.falls writes
   | .reject _ _ => Γ
+termination_by (sfuel body + 1, 0)
 
 /-- The loop as a FIXED-ITERATION of the single round: no fuel
     parameter, no fuel-0 reject, no "invariant did not
@@ -1613,6 +1614,7 @@ def checkLoopFixed (sigs : SigTable) (r : Ty) (w : World)
             , assumes := fb.assumes ++ fr.assumes }
         | res => res
       else .reject site "loop body is not stack-neutral"
+termination_by (sfuel body + sfuel rest + 2, 0)
 
 /-- The loop-invariant FIXED POINT: check the body at the current
     invariant, join the falls into it, and REPEAT until the join
