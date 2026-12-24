@@ -17787,14 +17787,99 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
         exact forkTC_congr (fallsCongr_of_step1_congr hc hstep hs2)
           (fun {u1 u2} hu => ih u1 u2 hu)
   case case56 =>
-    rename_i sigs r w writes body rest site Γstar site' why hbody ih2 ih1
+    rename_i sigs r w writes body rest site Γstar site' why hbody ihRound ihBody
     intro w2 hc
-    sorry
+    have hΓstar : ∀ x, tyLookup (iterRound (joinRound w.η sigs r body
+        writes w.σ) (bigBound body) w.Γ) x
+        = tyLookup (iterRound (joinRound w2.η sigs r body writes w2.σ)
+            (bigBound body) w2.Γ) x := by
+      rw [← hc.1, ← hc.2.1]
+      exact iterRound_lookup_congr ihRound (bigBound body) w.Γ w2.Γ
+        (fun x => hc.2.2 x)
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound body) w.Γ, σ := w.σ } body
+        = TCResult.reject site' why := hbody
+    cases hb2 : checkSeq sigs r
+        { η := w2.η, Γ := iterRound (joinRound w2.η sigs r body writes
+            w2.σ) (bigBound body) w2.Γ, σ := w2.σ } body with
+    | reject s2 why2 =>
+        simp only [checkLoopFixed, hb, hb2, resCongr]
+    | flows fb2 =>
+        have h2 := ihBody { η := w2.η, Γ := iterRound (joinRound w2.η
+          sigs r body writes w2.σ) (bigBound body) w2.Γ, σ := w2.σ }
+          ⟨hc.1, hc.2.1, hΓstar⟩
+        rw [hb, hb2] at h2
+        exact False.elim h2
   case case57 =>
     rename_i sigs r w writes body rest site Γstar fb hbody hstacks fr hrest
-      ih3 ih2 ih1
+      ihRound ihBody ihRest
     intro w2 hc
-    sorry
+    have hΓstar : ∀ x, tyLookup (iterRound (joinRound w.η sigs r body
+        writes w.σ) (bigBound body) w.Γ) x
+        = tyLookup (iterRound (joinRound w2.η sigs r body writes w2.σ)
+            (bigBound body) w2.Γ) x := by
+      rw [← hc.1, ← hc.2.1]
+      exact iterRound_lookup_congr ihRound (bigBound body) w.Γ w2.Γ
+        (fun x => hc.2.2 x)
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound body) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    have hr : checkSeq sigs r
+        { η := w.η, Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs
+            r body writes w.σ) (bigBound body) w.Γ) fb.falls writes,
+          σ := w.σ } rest
+        = TCResult.flows fr := hrest
+    cases hb2 : checkSeq sigs r
+        { η := w2.η, Γ := iterRound (joinRound w2.η sigs r body writes
+            w2.σ) (bigBound body) w2.Γ, σ := w2.σ } body with
+    | reject s2 why2 =>
+        have h2 := ihBody { η := w2.η, Γ := iterRound (joinRound w2.η
+          sigs r body writes w2.σ) (bigBound body) w2.Γ, σ := w2.σ }
+          ⟨hc.1, hc.2.1, hΓstar⟩
+        rw [hb, hb2] at h2
+        exact False.elim h2
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihBody { η := w2.η, Γ := iterRound (joinRound w2.η
+            sigs r body writes w2.σ) (bigBound body) w2.Γ, σ := w2.σ }
+            ⟨hc.1, hc.2.1, hΓstar⟩
+          rw [hb, hb2] at h2
+          exact h2
+        have hstacks2 : worldsStacksEmpty fb2.falls = true := by
+          rw [← worldsStacksEmpty_congr hfb]
+          exact hstacks
+        have hwj : worldCongr
+            { η := w.η, Γ := loopJoinEnv w.η (iterRound (joinRound w.η
+              sigs r body writes w.σ) (bigBound body) w.Γ) fb.falls
+              writes, σ := w.σ }
+            { η := w2.η, Γ := loopJoinEnv w2.η (iterRound (joinRound
+              w2.η sigs r body writes w2.σ) (bigBound body) w2.Γ)
+              fb2.falls writes, σ := w2.σ } :=
+          worldCongr_join
+            (⟨hc.1, hc.2.1, hΓstar⟩ :
+              worldCongr
+                { η := w.η, Γ := iterRound (joinRound w.η sigs r body
+                  writes w.σ) (bigBound body) w.Γ, σ := w.σ }
+                { η := w2.η, Γ := iterRound (joinRound w2.η sigs r body
+                  writes w2.σ) (bigBound body) w2.Γ, σ := w2.σ }) hfb
+        cases hr2 : checkSeq sigs r
+            { η := w2.η, Γ := loopJoinEnv w2.η (iterRound (joinRound
+              w2.η sigs r body writes w2.σ) (bigBound body) w2.Γ)
+              fb2.falls writes, σ := w2.σ } rest with
+        | reject s2 why2 =>
+            have h2 := ihRest { η := w2.η, Γ := loopJoinEnv w2.η
+              (iterRound (joinRound w2.η sigs r body writes w2.σ)
+                (bigBound body) w2.Γ) fb2.falls writes, σ := w2.σ } hwj
+            rw [hr, hr2] at h2
+            exact False.elim h2
+        | flows fr2 =>
+            have h2 := ihRest { η := w2.η, Γ := loopJoinEnv w2.η
+              (iterRound (joinRound w2.η sigs r body writes w2.σ)
+                (bigBound body) w2.Γ) fb2.falls writes, σ := w2.σ } hwj
+            rw [hr, hr2] at h2
+            exact h2
   case case58 =>
     rename_i sigs r w writes body rest site Γstar fb hbody hstacks hrest
       ih3 ih2 ih1
