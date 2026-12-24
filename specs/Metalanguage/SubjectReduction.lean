@@ -17195,6 +17195,47 @@ theorem worldCongr_join {w1 w2 : World} {fs1 fs2 : Worlds}
   exact loopJoinEnv_congr_falls (fun x' => hc.2.2 x') hfs x
 
 set_option maxHeartbeats 4000000 in
+/- ## THE ROUND'S CONGRUENCE (the round-level lemma). -/
+
+/-- THE ROUND'S CONGRUENCE: extensionally equal inputs (the
+    lookup-equality) plus the body's congruence at the pair
+    give extensionally equal rounds. The body-level hypothesis
+    is the irreducible input; the four branch-splits:
+    flows/flows via the join's congruence
+    (loopJoinEnv_congr_falls + the fallsCongr from the body's
+    congruence), reject/reject is the input itself (both rounds
+    are the identity), and the mixed cases are contradictory
+    (resCongr (flows) (reject) = False). -/
+theorem joinRound_lookup_congr {η : HeapCallableTy} {sigs : SigTable}
+    {r : Ty} {body : List Instr} {writes : List «String»} {σ : List Ty}
+    {Γ1 Γ2 : TyEnv}
+    (hlk : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x)
+    (hbody : resCongr (checkSeq sigs r { η := η, Γ := Γ1, σ := σ } body)
+                      (checkSeq sigs r { η := η, Γ := Γ2, σ := σ } body)) :
+    ∀ x, tyLookup (joinRound η sigs r body writes σ Γ1) x
+        = tyLookup (joinRound η sigs r body writes σ Γ2) x := by
+  intro x
+  unfold joinRound
+  split
+  · next fb1 hfb1 =>
+      split
+      · next fb2 hfb2 =>
+          have h2 := hbody
+          rw [hfb1, hfb2] at h2
+          exact loopJoinEnv_congr_falls hlk h2 x
+      · next hfb2 =>
+          have h2 := hbody
+          rw [hfb1, hfb2] at h2
+          exact False.elim h2
+  · next s1 why1 hfb1 =>
+      split
+      · next fb2 hfb2 =>
+          have h2 := hbody
+          rw [hfb1, hfb2] at h2
+          exact False.elim h2
+      · next hfb2 => exact hlk x
+
+
 /-- THE checkSeq congruence: at worldCongruent worlds, the verdicts
     agree and the falls are pointwise congruent. This is the
     closedness/domination route's core (the fuel dominations' same-
@@ -17204,7 +17245,10 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
       resCongr (checkSeq sigs r w1 seq) (checkSeq sigs r w2 seq) := by
   induction sigs, r, w1, seq using checkSeq.induct
   case motive2 => rename_i sigs r w1 writes body rest site; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkLoopFixed sigs r w1 writes body rest site) (checkLoopFixed sigs r w2 writes body rest site) : Prop)
-  case motive3 => rename_i η sigs r body writes σ Γ; exact (True : Prop)
+  case motive3 => rename_i η sigs r body writes σ Γ; exact
+    (∀ (Γ2 : TyEnv), (∀ x, tyLookup Γ x = tyLookup Γ2 x) →
+      ∀ x, tyLookup (joinRound η sigs r body writes σ Γ) x
+          = tyLookup (joinRound η sigs r body writes σ Γ2) x : Prop)
   case motive4 => rename_i sigs r w1 x body rest elems; exact (∀ (w2 : World), worldCongr w1 w2 → resCongr (checkForList sigs r w1 x body rest elems) (checkForList sigs r w2 x body rest elems) : Prop)
   case case1 =>
     rename_i sigs r w
@@ -17743,185 +17787,33 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
         exact forkTC_congr (fallsCongr_of_step1_congr hc hstep hs2)
           (fun {u1 u2} hu => ih u1 u2 hu)
   case case56 =>
+    rename_i sigs r w writes body rest site Γstar site' why hbody ih2 ih1
     intro w2 hc
-    simp only [checkLoopIter, resCongr]
+    sorry
   case case57 =>
-    rename_i hbody ih
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks fr hrest
+      ih3 ih2 ih1
     intro w2 hc
-    simp only [checkLoopIter, hbody]
-    cases hb2 : checkSeq _ _ w2 _ with
-    | reject s2 why2 => simp only [hb2, resCongr]
-    | flows fb =>
-        have h2 := ih w2 hc
-        rw [hbody, hb2] at h2
-        exact False.elim h2
+    sorry
   case case58 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hstable fr
-      htail ihbody ihtail
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks hrest
+      ih3 ih2 ih1
     intro w2 hc
-    cases hb2 : checkSeq sigs r w2 body with
-    | reject s why =>
-        have h2 := ihbody w2 hc
-        rw [hbody, hb2] at h2
-        exact False.elim h2
-    | flows fb2 =>
-        have hfb : fallsCongr fb.falls fb2.falls := by
-          have h2 := ihbody w2 hc
-          rw [hbody, hb2] at h2
-          exact h2
-        have hneu2 : worldsStacksEmpty fb2.falls = true := by
-          rw [← worldsStacksEmpty_congr hfb]
-          exact hneu
-        have hwj : worldCongr
-            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
-            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
-          worldCongr_join hc hfb
-        cases ht2 : checkSeq sigs r
-            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } rest with
-        | reject s2 why2 =>
-            have h2 := ihtail _ hwj
-            rw [htail, ht2] at h2
-            exact False.elim h2
-        | flows fr2 =>
-            have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
-              hstable
-            have hstable2 : envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
-                w2.Γ = true := by
-              refine envStable_of_lookup_eq _ _ (fun x => ?_)
-              have hA : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
-                  = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
-                rw [hc.1]
-                exact loopJoinEnv_congr_falls (η := w2.η) (xs := writes)
-                  (fun x' => (hc.2.2 x').symm) (fallsCongr_symm hfb) x
-              have hB : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
-                  = tyLookup w2.Γ x :=
-                (envStable_lookup_eq _ _ hst x).trans (hc.2.2 x)
-              exact hA.trans hB
-            have hfall : fallsCongr fr.falls fr2.falls := by
-              have h2 := ihtail _ hwj
-              rw [htail, ht2] at h2
-              exact h2
-            have htt : checkSeq sigs r
-                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest = .flows fr :=
-              htail
-            have hfall : fallsCongr fr.falls fr2.falls := by
-              have h2 := ihtail _ hwj
-              rw [htail, ht2] at h2
-              exact h2
-            simp only [checkLoopIter, hbody, hb2, hneu, hneu2, hst, hstable2, htt,
-              ht2, resCongr, if_true, ite_eq_left]
-            exact hfall
+    sorry
   case case59 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hstable hnotail
-      ihbody ihtail
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks ih2 ih1
     intro w2 hc
-    cases hb2 : checkSeq sigs r w2 body with
-    | reject s why =>
-        have h2 := ihbody w2 hc
-        rw [hbody, hb2] at h2
-        exact False.elim h2
-    | flows fb2 =>
-        have hfb : fallsCongr fb.falls fb2.falls := by
-          have h2 := ihbody w2 hc
-          rw [hbody, hb2] at h2
-          exact h2
-        have hneu2 : worldsStacksEmpty fb2.falls = true := by
-          rw [← worldsStacksEmpty_congr hfb]
-          exact hneu
-        have hwj : worldCongr
-            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
-            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
-          worldCongr_join hc hfb
-        have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
-          hstable
-        have hstable2 : envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
-            w2.Γ = true := by
-          refine envStable_of_lookup_eq _ _ (fun x => ?_)
-          have hA : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
-              = tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x := by
-            rw [hc.1]
-            exact loopJoinEnv_congr_falls (η := w2.η) (xs := writes)
-              (fun x' => (hc.2.2 x').symm) (fallsCongr_symm hfb) x
-          have hB : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
-              = tyLookup w2.Γ x :=
-            (envStable_lookup_eq _ _ hst x).trans (hc.2.2 x)
-          exact hA.trans hB
-        cases ht2 : checkSeq sigs r
-            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } rest with
-        | flows fr2 =>
-            cases ht1 : checkSeq sigs r
-                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
-            | flows fr1 => exact absurd ht1 (hnotail fr1)
-            | reject s1 why1 =>
-                have h2 := ihtail _ hwj
-                rw [ht1, ht2] at h2
-                exact False.elim h2
-        | reject s2 why2 =>
-            cases ht1 : checkSeq sigs r
-                { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest with
-            | flows fr1 => exact absurd ht1 (hnotail fr1)
-            | reject s1 why1 =>
-                simp only [checkLoopIter, hbody, hb2, hneu, hneu2, hst, hstable2,
-                  ht2, ht1, resCongr, if_true, ite_eq_left]
+    sorry
   case case60 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu Γ' hnotstable
-      ihbody ihiter
-    intro w2 hc
-    cases hb2 : checkSeq sigs r w2 body with
-    | reject s why =>
-        have h2 := ihbody w2 hc
-        rw [hbody, hb2] at h2
-        exact False.elim h2
-    | flows fb2 =>
-        have hfb : fallsCongr fb.falls fb2.falls := by
-          have h2 := ihbody w2 hc
-          rw [hbody, hb2] at h2
-          exact h2
-        have hneu2 : worldsStacksEmpty fb2.falls = true := by
-          rw [← worldsStacksEmpty_congr hfb]
-          exact hneu
-        have hwj : worldCongr
-            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }
-            { w2 with Γ := loopJoinEnv w2.η w2.Γ fb2.falls writes } :=
-          worldCongr_join hc hfb
-        have hns2 : ¬(envStable (loopJoinEnv w2.η w2.Γ fb2.falls writes)
-            w2.Γ = true) := by
-          intro hcon
-          apply hnotstable
-          refine envStable_of_lookup_eq _ _ (fun x => ?_)
-          have hA : tyLookup (loopJoinEnv w.η w.Γ fb.falls writes) x
-              = tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x := by
-            rw [← hc.1]
-            exact loopJoinEnv_congr_falls (η := w.η) (xs := writes)
-              (fun x' => hc.2.2 x') hfb x
-          have hB : tyLookup (loopJoinEnv w2.η w2.Γ fb2.falls writes) x
-              = tyLookup w.Γ x :=
-            (envStable_lookup_eq _ _ hcon x).trans (hc.2.2 x).symm
-          exact hA.trans hB
-        rw [checkLoopIter, checkLoopIter]
-        simp only [hbody, hb2]
-        rw [if_pos hneu, if_pos hneu2, if_neg hnotstable, if_neg hns2]
-        exact ihiter _ hwj
+    rename_i η sigs r body writes σ Γ a hbody ih1
+    intro Γ2 hlk
+    refine joinRound_lookup_congr hlk ?_
+    exact ih1 { η := η, Γ := Γ2, σ := σ } ⟨rfl, rfl, hlk⟩
   case case61 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hneu ihbody
-    intro w2 hc
-    cases hb2 : checkSeq sigs r w2 body with
-    | reject s why =>
-        rw [checkLoopIter, checkLoopIter]
-        simp only [hbody, hb2]
-        rw [if_neg hneu]
-        exact True.intro
-    | flows fb2 =>
-        have hfb : fallsCongr fb.falls fb2.falls := by
-          have h2 := ihbody w2 hc
-          rw [hbody, hb2] at h2
-          exact h2
-        have hneu2 : ¬(worldsStacksEmpty fb2.falls = true) :=
-          fun hcon => hneu (by rw [worldsStacksEmpty_congr hfb]; exact hcon)
-        rw [checkLoopIter, checkLoopIter]
-        simp only [hbody, hb2]
-        rw [if_neg hneu, if_neg hneu2]
-        exact True.intro
+    rename_i η sigs r body writes σ Γ s why hbody ih1
+    intro Γ2 hlk
+    exact joinRound_lookup_congr hlk
+      (ih1 { η := η, Γ := Γ2, σ := σ } ⟨rfl, rfl, hlk⟩)
   case case62 =>
     rename_i ih
     intro w2 hc
@@ -18007,46 +17899,6 @@ theorem join_round_closed (sigs : SigTable) (r : Ty) (w : World)
         (fallsCongr_symm hres)
 
 -- (case60's toolkit continues)
-
-/- ## THE ROUND'S CONGRUENCE (the round-level lemma). -/
-
-/-- THE ROUND'S CONGRUENCE: extensionally equal inputs (the
-    lookup-equality) plus the body's congruence at the pair
-    give extensionally equal rounds. The body-level hypothesis
-    is the irreducible input; the four branch-splits:
-    flows/flows via the join's congruence
-    (loopJoinEnv_congr_falls + the fallsCongr from the body's
-    congruence), reject/reject is the input itself (both rounds
-    are the identity), and the mixed cases are contradictory
-    (resCongr (flows) (reject) = False). -/
-theorem joinRound_lookup_congr {η : HeapCallableTy} {sigs : SigTable}
-    {r : Ty} {body : List Instr} {writes : List «String»} {σ : List Ty}
-    {Γ1 Γ2 : TyEnv}
-    (hlk : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x)
-    (hbody : resCongr (checkSeq sigs r { η := η, Γ := Γ1, σ := σ } body)
-                      (checkSeq sigs r { η := η, Γ := Γ2, σ := σ } body)) :
-    ∀ x, tyLookup (joinRound η sigs r body writes σ Γ1) x
-        = tyLookup (joinRound η sigs r body writes σ Γ2) x := by
-  intro x
-  unfold joinRound
-  split
-  · next fb1 hfb1 =>
-      split
-      · next fb2 hfb2 =>
-          have h2 := hbody
-          rw [hfb1, hfb2] at h2
-          exact loopJoinEnv_congr_falls hlk h2 x
-      · next hfb2 =>
-          have h2 := hbody
-          rw [hfb1, hfb2] at h2
-          exact False.elim h2
-  · next s1 why1 hfb1 =>
-      split
-      · next fb2 hfb2 =>
-          have h2 := hbody
-          rw [hfb1, hfb2] at h2
-          exact False.elim h2
-      · next hfb2 => exact hlk x
 
 /-- A total lookup agreement gives envStable (the local copy —
     the congruence layer's envStable_of_lookup_eq comes later in
