@@ -1305,6 +1305,30 @@ def iterRound (step : TyEnv → TyEnv) : Nat → TyEnv → TyEnv
   | 0, Γ => Γ
   | n + 1, Γ => step (iterRound step n Γ)
 
+/-- THE ITERATION'S CONGRUENCE (purely combinatorial): if the
+    single round is lookup-congruent (at every pair of
+    lookup-equal inputs), the k-fold iteration is
+    lookup-congruent at the SAME k. No body-level hypothesis —
+    the round's congruence is the hypothesis; its body-level
+    discharge (the resCongr at all pairs) is exactly what the
+    SR induction's motive3 carries. -/
+theorem iterRound_lookup_congr {step : TyEnv → TyEnv}
+    (hrnd : ∀ (Γ1 Γ2 : TyEnv),
+      (∀ x, tyLookup Γ1 x = tyLookup Γ2 x) →
+      ∀ x, tyLookup (step Γ1) x = tyLookup (step Γ2) x) :
+    ∀ (k : Nat) (Γ1 Γ2 : TyEnv),
+      (∀ x, tyLookup Γ1 x = tyLookup Γ2 x) →
+      ∀ x, tyLookup (iterRound step k Γ1) x
+          = tyLookup (iterRound step k Γ2) x := by
+  intro k
+  induction k with
+  | zero => intro Γ1 Γ2 hlk x; exact hlk x
+  | succ k ih =>
+      intro Γ1 Γ2 hlk x
+      show tyLookup (step (iterRound step k Γ1)) x
+          = tyLookup (step (iterRound step k Γ2)) x
+      exact hrnd _ _ (ih Γ1 Γ2 hlk) x
+
 /-- The distinct atom types in play in an environment — each
     distinct atom is one arrival wave's seed. -/
 def bigTypes (Γ : TyEnv) : List VTy :=
