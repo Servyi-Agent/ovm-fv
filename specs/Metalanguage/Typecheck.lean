@@ -1329,15 +1329,41 @@ theorem iterRound_lookup_congr {step : TyEnv → TyEnv}
           = tyLookup (step (iterRound step k Γ2)) x
       exact hrnd _ _ (ih Γ1 Γ2 hlk) x
 
-/-- The distinct atom types in play in an environment — each
-    distinct atom is one arrival wave's seed. -/
-def bigTypes (Γ : TyEnv) : List VTy :=
-  eraseDups (Γ.flatMap (fun p => p.2))
+mutual
+/-- The atoms syntactically present in an instruction — the
+    constants it evaluates and the element lists it re-arms. -/
+def instrAtoms : Instr → List VTy
+  | .kEval (.const v) => [VTy.isValue v]
+  | .kIte t e => instrsAtoms t ++ instrsAtoms e
+  | .kRepeatWhile _ body | .kRepeatTest _ body => instrsAtoms body
+  | .kForStart _ body => instrsAtoms body
+  | .kForBody _ elems body =>
+      (elems.map typeOfV) ++ instrsAtoms body
+  | _ => []
+termination_by i => sizeOf i
+
+/-- The body's syntactic atom universe. -/
+def instrsAtoms : List Instr → List VTy
+  | [] => []
+  | i :: rest => instrAtoms i ++ instrsAtoms rest
+termination_by is => sizeOf is
+end
+
+/-- The distinct atom types in play in the BODY — each distinct
+    atom is one arrival wave's seed. The bound is INDEPENDENT of
+    the entry environment: the loop's stabilization headroom is
+    a property of the body alone (which variables it writes,
+    which atom universe it manipulates) — and the body is the
+    same at every round and at every pair of congruent worlds. -/
+def bigTypes (body : List Instr) : List VTy :=
+  eraseDups (instrsAtoms body)
 
 /-- The design bound: a wave of (|writes| + 1) rounds per
-    distinct big type — the wave-serialized atom arrival. -/
-def bigBound (Γ : TyEnv) (writes : List «String») : Nat :=
-  (writes.length + 1) * (bigTypes Γ).length
+    distinct big type — the wave-serialized atom arrival. The
+    +1 on the type count is the floor: the bound never
+    degenerates (always ≥ |writes| + 1). -/
+def bigBound (body : List Instr) : Nat :=
+  ((instrsWrites body).length + 1) * ((bigTypes body).length + 1)
 
 mutual
 def checkSeq : SigTable → Ty → World → List Instr → TCResult
@@ -1623,7 +1649,7 @@ def checkLoopFixed (sigs : SigTable) (r : Ty) (w : World)
     (writes : List «String») (body rest : List Instr)
     (site : Instr) : TCResult :=
   let Γstar := iterRound (joinRound w.η sigs r body writes w.σ)
-    (bigBound w.Γ writes) w.Γ
+    (bigBound body) w.Γ
   match checkSeq sigs r { w with Γ := Γstar } body with
   | .reject s why => .reject s why
   | .flows fb =>

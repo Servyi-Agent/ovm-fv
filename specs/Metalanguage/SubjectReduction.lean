@@ -10827,7 +10827,7 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.reject site' why := hbody
     simp only [checkLoopFixed, hb, fallsOf] at hv
     exact absurd hv (by simp)
@@ -10837,11 +10837,11 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     have hr : checkSeq sigs r
         { η := w.η, Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
-            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes,
+            body writes w.σ) (bigBound body) w.Γ) fb.falls writes,
           σ := w.σ } rest
         = TCResult.flows fr := hrest
     simp only [checkLoopFixed, hb, hstacks, hr, fallsOf] at hv
@@ -10852,7 +10852,7 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     simp only [checkLoopFixed, hb, hstacks] at hv
     cases hres : checkSeq sigs r
@@ -10866,7 +10866,7 @@ theorem checkSeq_falls_eta (sigs : SigTable) (r : Ty) (w : World)
     intro v hv
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     simp only [checkLoopFixed, hb, if_neg hstacks, fallsOf] at hv
     exact absurd hv (by simp)
@@ -13688,7 +13688,7 @@ theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
     intro hsig hclean u hu
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.reject site' why := hbody
     simp only [checkLoopFixed, hb, fallsOf] at hu
     exact absurd hu (by simp)
@@ -13698,20 +13698,20 @@ theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
     intro hsig hclean u hu
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     have hr : checkSeq sigs r
         { η := w.η, Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
-            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes,
+            body writes w.σ) (bigBound body) w.Γ) fb.falls writes,
           σ := w.σ } rest
         = TCResult.flows fr := hrest
     have hcleanJ : WorldListClean
         { w with Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
-            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes } :=
+            body writes w.σ) (bigBound body) w.Γ) fb.falls writes } :=
       ⟨loopJoinEnv_list_clean (η := w.η)
         (iterRound_envClean (η := w.η) (sigs := sigs) (r := r)
           (body := body) (writes := writes) (σ := w.σ) w.Γ
-          (bigBound w.Γ writes) hclean.1), hclean.2⟩
+          (bigBound body) hclean.1), hclean.2⟩
     simp only [checkLoopFixed, hb, hstacks, hr, fallsOf] at hu
     exact ih1 hsig hcleanJ u (by rw [hr]; exact hu)
   case case58 =>
@@ -13720,7 +13720,7 @@ theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
     intro hsig hclean u hu
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     simp only [checkLoopFixed, hb, hstacks] at hu
     cases hres : checkSeq sigs r
@@ -13734,7 +13734,7 @@ theorem checkSeq_list_clean (sigs : SigTable) (r : Ty) (w : World)
     intro hsig hclean u hu
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     simp only [checkLoopFixed, hb, if_neg hstacks, fallsOf] at hu
     exact absurd hu (by simp)
@@ -14546,7 +14546,7 @@ theorem checkSeq_worlds_fixed (sigs : SigTable) (r : Ty) (w : World)
     intro hsig hfix u hu
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.reject site' why := hbody
     simp only [checkLoopFixed, hb, fallsOf] at hu
     exact absurd hu (by simp)
@@ -14556,21 +14556,21 @@ theorem checkSeq_worlds_fixed (sigs : SigTable) (r : Ty) (w : World)
     intro hsig hfix u hu
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     have hr : checkSeq sigs r
         { η := w.η, Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
-            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes,
+            body writes w.σ) (bigBound body) w.Γ) fb.falls writes,
           σ := w.σ } rest
         = TCResult.flows fr := hrest
     have hfixJ : WorldAtomsFixed w.η
         { w with Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
-            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes } :=
+            body writes w.σ) (bigBound body) w.Γ) fb.falls writes } :=
       ⟨loopJoinEnv_atoms_fixed w.η (iterRound (joinRound w.η sigs r
-        body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes
+        body writes w.σ) (bigBound body) w.Γ) fb.falls writes
         ((iterRound_atoms_fixed (η := w.η) (sigs := sigs) (r := r)
           (body := body) (writes := writes) (σ := w.σ) w.Γ
-          (bigBound w.Γ writes) hfix).1), hfix.2⟩
+          (bigBound body) hfix).1), hfix.2⟩
     simp only [checkLoopFixed, hb, hstacks, hr, fallsOf] at hu
     exact ih1 hsig hfixJ u (by rw [hr]; exact hu)
   case case58 =>
@@ -14579,7 +14579,7 @@ theorem checkSeq_worlds_fixed (sigs : SigTable) (r : Ty) (w : World)
     intro hsig hfix u hu
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     simp only [checkLoopFixed, hb, hstacks] at hu
     cases hres : checkSeq sigs r
@@ -14593,7 +14593,7 @@ theorem checkSeq_worlds_fixed (sigs : SigTable) (r : Ty) (w : World)
     intro hsig hfix u hu
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     simp only [checkLoopFixed, hb, if_neg hstacks, fallsOf] at hu
     exact absurd hu (by simp)
@@ -16505,7 +16505,7 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     intro s why h
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.reject site' why' := hbody
     simp only [checkLoopFixed, hb] at h
     injection h with h1 h2
@@ -16518,11 +16518,11 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     intro s why h
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     have hr : checkSeq sigs r
         { η := w.η, Γ := loopJoinEnv w.η (iterRound (joinRound w.η sigs r
-            body writes w.σ) (bigBound w.Γ writes) w.Γ) fb.falls writes,
+            body writes w.σ) (bigBound body) w.Γ) fb.falls writes,
           σ := w.σ } rest
         = TCResult.flows fr := hrest
     simp only [checkLoopFixed, hb, hstacks, hr] at h
@@ -16533,7 +16533,7 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     intro s why h
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     simp only [checkLoopFixed, hb, hstacks] at h
     cases hres : checkSeq sigs r
@@ -16550,7 +16550,7 @@ theorem checkSeq_reject_site_bound (sigs : SigTable) (r : Ty)
     intro s why h
     have hb : checkSeq sigs r
         { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
-            (bigBound w.Γ writes) w.Γ, σ := w.σ } body
+            (bigBound body) w.Γ, σ := w.σ } body
         = TCResult.flows fb := hbody
     simp only [checkLoopFixed, hb, if_neg hstacks] at h
     injection h with h1 h2

@@ -1012,9 +1012,8 @@ theorem no_late_new_at_bigBound {η : HeapCallableTy}
     (hconst : ∀ (j : Nat) (y : «String»), y ∉ writes →
       envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) y
         = envAtoms Γ₀ y)
-    (hbt : 1 ≤ (bigTypes Γ₀).length) :
     ∀ (j : Nat) (x : «String») (a : VTy),
-      bigBound Γ₀ writes ≤ j → x ∈ writes →
+      bigBound body ≤ j → x ∈ writes →
       a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) x →
       a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ)
         (j - 1) Γ₀) x := by
@@ -1022,9 +1021,9 @@ theorem no_late_new_at_bigBound {η : HeapCallableTy}
   refine joinRound_no_late_new η sigs r body writes σ R Γ₀
     h4 hsource hconst j x a ?_ xW ha
   have hdom : writes.length + 1 ≤
-      (writes.length + 1) * (bigTypes Γ₀).length :=
-    Nat.le_mul_of_pos_right _ hbt
-  unfold bigBound at hj
+      ((instrsWrites body).length + 1) * ((bigTypes body).length + 1) := by
+    unfold bigBound
+    omega
   omega
 
 /-- The design fuel dominates the stabilization bound with 15
@@ -1734,10 +1733,9 @@ theorem gen_part_subsumed {η : HeapCallableTy} {sigs : SigTable}
     (hconst : ∀ (j : Nat) (y : «String»), y ∉ writes →
       envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) y
         = envAtoms Γ₀ y)
-    (hbt : 1 ≤ (bigTypes Γ₀).length)
     (hflows : checkSeq sigs r
         { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
-            (bigBound Γ₀ writes) Γ₀, σ := σ } body
+            (bigBound body) Γ₀, σ := σ } body
         = TCResult.flows fb) :
     ∀ (x : «String»), x ∈ writes →
       ∀ g ∈ generalizeTy η ((fb.falls.flatMap (fun u =>
@@ -1745,48 +1743,48 @@ theorem gen_part_subsumed {η : HeapCallableTy} {sigs : SigTable}
         | some t => [t]
         | none => [])).flatten),
         g ∈ (tyLookup (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes) Γ₀) x).getD [] := by
+          (bigBound body) Γ₀) x).getD [] := by
   intro x hx g hg
   -- the (N+1)-th iterate is the join of fb.falls at the N-th
   have hiter : iterRound (joinRound η sigs r body writes σ)
-      (bigBound Γ₀ writes + 1) Γ₀
+      (bigBound body + 1) Γ₀
       = loopJoinEnv η (iterRound (joinRound η sigs r body
-          writes σ) (bigBound Γ₀ writes) Γ₀) fb.falls writes := by
+          writes σ) (bigBound body) Γ₀) fb.falls writes := by
     show joinRound η sigs r body writes σ _ = _
     simp only [joinRound, hflows]
   -- the joined pair for x exists
   obtain ⟨binding, hsome⟩ :=
     joinBinding_always η (iterRound (joinRound η sigs r body
-      writes σ) (bigBound Γ₀ writes) Γ₀) fb.falls x
+      writes σ) (bigBound body) Γ₀) fb.falls x
   have hpair : (x, binding) ∈ writes.filterMap
       (joinBinding η (iterRound (joinRound η sigs r body
-        writes σ) (bigBound Γ₀ writes) Γ₀) fb.falls) :=
+        writes σ) (bigBound body) Γ₀) fb.falls) :=
     List.mem_filterMap.mpr ⟨x, hx, hsome⟩
   -- g is in the (N+1)-th binding at x
   have hgN1 : g ∈ envAtoms (iterRound (joinRound η sigs r body
-      writes σ) (bigBound Γ₀ writes + 1) Γ₀) x := by
+      writes σ) (bigBound body + 1) Γ₀) x := by
     show g ∈ (tyLookup (iterRound (joinRound η sigs r body
-      writes σ) (bigBound Γ₀ writes + 1) Γ₀) x).getD []
+      writes σ) (bigBound body + 1) Γ₀) x).getD []
     rw [hiter, loopJoinEnv_eq, tyLookup_append]
     cases hJ : tyLookup (writes.filterMap (joinBinding η
         (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes) Γ₀) fb.falls)) x with
+          (bigBound body) Γ₀) fb.falls)) x with
     | none => exact absurd hJ (tyLookup_mem_some _ x binding hpair)
     | some b =>
         have hpairb : (x, b) ∈ writes.filterMap (joinBinding η
             (iterRound (joinRound η sigs r body writes σ)
-              (bigBound Γ₀ writes) Γ₀) fb.falls) :=
+              (bigBound body) Γ₀) fb.falls) :=
           tyLookup_some_mem _ x b hJ
         have hshapeb := joinBinding_shape' η (iterRound (joinRound
-          η sigs r body writes σ) (bigBound Γ₀ writes) Γ₀)
+          η sigs r body writes σ) (bigBound body) Γ₀)
           fb.falls writes x b hpairb
         rw [hshapeb]
         show g ∈ eraseDups _
         rw [mem_eraseDups]
         exact List.mem_cons.mpr (Or.inr (List.mem_append.mpr (Or.inr hg)))
   -- the atom stability at the bound sends it back
-  exact no_late_new_at_bigBound h4 hsource hconst hbt
-    (bigBound Γ₀ writes + 1) x g (by omega) hx hgN1
+  exact no_late_new_at_bigBound h4 hsource hconst
+    (bigBound body + 1) x g (by omega) hx hgN1
 
 /- ## THE STRUCTURE DISCHARGE'S ORDER-FORM (the suffix). -/
 
@@ -1903,38 +1901,38 @@ theorem envStable_refl (Γ : TyEnv) : envStable Γ Γ = true := by
 theorem joinRound_stable_at_bound {η : HeapCallableTy}
     {sigs : SigTable} {r : Ty} {body : List Instr}
     {writes : List «String»} {σ : List Ty} {Γ₀ : TyEnv}
-    (hN : 1 ≤ bigBound Γ₀ writes)
+    (hN : 1 ≤ bigBound body)
     (hnd : ∀ x ∈ writes,
       ((tyLookup (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes - 1) Γ₀) x).getD []).Nodup)
+          (bigBound body - 1) Γ₀) x).getD []).Nodup)
     (hsamegen : ∀ x ∈ writes, ∃ g : Ty,
       generalizeTy η ((fallsOf (checkSeq sigs r
           { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
-              (bigBound Γ₀ writes - 1) Γ₀, σ := σ } body)).flatMap
+              (bigBound body - 1) Γ₀, σ := σ } body)).flatMap
           (fun u => match tyLookup u.Γ x with
             | some t => [t] | none => [])).flatten = g ∧
       generalizeTy η ((fallsOf (checkSeq sigs r
           { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
-              (bigBound Γ₀ writes) Γ₀, σ := σ } body)).flatMap
+              (bigBound body) Γ₀, σ := σ } body)).flatMap
           (fun u => match tyLookup u.Γ x with
             | some t => [t] | none => [])).flatten = g) :
     envStable (joinRound η sigs r body writes σ
         (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes) Γ₀))
+          (bigBound body) Γ₀))
       (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes) Γ₀) = true := by
-  have hN1 : bigBound Γ₀ writes - 1 + 1 = bigBound Γ₀ writes := by omega
+          (bigBound body) Γ₀) = true := by
+  have hN1 : bigBound body - 1 + 1 = bigBound body := by omega
   have hiter : iterRound (joinRound η sigs r body writes σ)
-      (bigBound Γ₀ writes) Γ₀
+      (bigBound body) Γ₀
       = joinRound η sigs r body writes σ
         (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes - 1) Γ₀) := by
+          (bigBound body - 1) Γ₀) := by
     conv => lhs; rw [← hN1]
     simp only [iterRound]
   rw [hiter]
   cases hres1 : checkSeq sigs r
       { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes - 1) Γ₀, σ := σ } body with
+          (bigBound body - 1) Γ₀, σ := σ } body with
   | reject s why =>
       simp only [joinRound, hres1]
       exact envStable_refl _
@@ -1942,7 +1940,7 @@ theorem joinRound_stable_at_bound {η : HeapCallableTy}
       simp only [joinRound, hres1]
       cases hres2 : checkSeq sigs r
           { η := η, Γ := loopJoinEnv η (iterRound (joinRound η sigs r
-              body writes σ) (bigBound Γ₀ writes - 1) Γ₀)
+              body writes σ) (bigBound body - 1) Γ₀)
               fb1.falls writes, σ := σ } body with
       | reject s why =>
           simp only [joinRound, hres2]
@@ -1951,7 +1949,7 @@ theorem joinRound_stable_at_bound {η : HeapCallableTy}
           simp only [joinRound, hres2]
           refine envStable_two_round (Γ := iterRound
             (joinRound η sigs r body writes σ)
-            (bigBound Γ₀ writes - 1) Γ₀) ?_
+            (bigBound body - 1) Γ₀) ?_
           intro x hx
           obtain ⟨g, hg1, hg2⟩ := hsamegen x hx
           rw [hres1] at hg1
@@ -1996,18 +1994,18 @@ theorem joinRound_stable_at_bound' {η : HeapCallableTy}
     {sigs : SigTable} {r : Ty} {body : List Instr}
     {writes : List «String»} {σ : List Ty} {Γ₀ : TyEnv}
     {fb1 fb2 : Flows}
-    (hN : 1 ≤ bigBound Γ₀ writes)
+    (hN : 1 ≤ bigBound body)
     (h1 : checkSeq sigs r
         { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
-            (bigBound Γ₀ writes - 1) Γ₀, σ := σ } body
+            (bigBound body - 1) Γ₀, σ := σ } body
         = TCResult.flows fb1)
     (h2 : checkSeq sigs r
         { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
-            (bigBound Γ₀ writes) Γ₀, σ := σ } body
+            (bigBound body) Γ₀, σ := σ } body
         = TCResult.flows fb2)
     (hstruct : ∀ x ∈ writes, ∃ l : Ty, l.Nodup ∧
       (tyLookup (loopJoinEnv η (iterRound (joinRound η sigs r
-        body writes σ) (bigBound Γ₀ writes - 1) Γ₀)
+        body writes σ) (bigBound body - 1) Γ₀)
         fb1.falls writes) x).getD []
         = eraseDups (l ++ generalizeTy η
             ((fb2.falls.flatMap (fun u =>
@@ -2016,15 +2014,15 @@ theorem joinRound_stable_at_bound' {η : HeapCallableTy}
               | none => [])).flatten))) :
     envStable (joinRound η sigs r body writes σ
         (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes) Γ₀))
+          (bigBound body) Γ₀))
       (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes) Γ₀) = true := by
-  have hN1 : bigBound Γ₀ writes - 1 + 1 = bigBound Γ₀ writes := by omega
+          (bigBound body) Γ₀) = true := by
+  have hN1 : bigBound body - 1 + 1 = bigBound body := by omega
   have hiter : iterRound (joinRound η sigs r body writes σ)
-      (bigBound Γ₀ writes) Γ₀
+      (bigBound body) Γ₀
       = joinRound η sigs r body writes σ
         (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes - 1) Γ₀) := by
+          (bigBound body - 1) Γ₀) := by
     conv => lhs; rw [← hN1]
     simp only [iterRound]
   rw [hiter] at h2
@@ -2046,18 +2044,18 @@ theorem joinRound_stable_at_bound'' {η : HeapCallableTy}
     {sigs : SigTable} {r : Ty} {body : List Instr}
     {writes : List «String»} {σ : List Ty} {Γ₀ : TyEnv}
     {fb1 fb2 : Flows}
-    (hN : 1 ≤ bigBound Γ₀ writes)
+    (hN : 1 ≤ bigBound body)
     (h1 : checkSeq sigs r
         { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
-            (bigBound Γ₀ writes - 1) Γ₀, σ := σ } body
+            (bigBound body - 1) Γ₀, σ := σ } body
         = TCResult.flows fb1)
     (h2 : checkSeq sigs r
         { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
-            (bigBound Γ₀ writes) Γ₀, σ := σ } body
+            (bigBound body) Γ₀, σ := σ } body
         = TCResult.flows fb2)
     (hsuffix : ∀ x ∈ writes, ∃ l : Ty,
       (tyLookup (loopJoinEnv η (iterRound (joinRound η sigs r
-        body writes σ) (bigBound Γ₀ writes - 1) Γ₀)
+        body writes σ) (bigBound body - 1) Γ₀)
         fb1.falls writes) x).getD []
         = l ++ generalizeTy η
             ((fb2.falls.flatMap (fun u =>
@@ -2066,16 +2064,16 @@ theorem joinRound_stable_at_bound'' {η : HeapCallableTy}
               | none => [])).flatten)) :
     envStable (joinRound η sigs r body writes σ
         (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes) Γ₀))
+          (bigBound body) Γ₀))
       (iterRound (joinRound η sigs r body writes σ)
-          (bigBound Γ₀ writes) Γ₀) = true := by
+          (bigBound body) Γ₀) = true := by
   refine joinRound_stable_at_bound' hN h1 h2 ?_
   intro x hx
   obtain ⟨l, hbind⟩ := hsuffix x hx
   obtain ⟨l', hl', hstruct⟩ :=
     struct_of_suffix (loopJoinEnv_binding_nodup (η := η)
       (Γ := iterRound (joinRound η sigs r body writes σ)
-        (bigBound Γ₀ writes - 1) Γ₀) (falls := fb1.falls)
+        (bigBound body - 1) Γ₀) (falls := fb1.falls)
       (xs := writes) hx) l hbind
   exact ⟨l', hl', hstruct⟩
 
