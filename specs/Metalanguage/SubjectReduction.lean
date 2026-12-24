@@ -18008,6 +18008,46 @@ theorem join_round_closed (sigs : SigTable) (r : Ty) (w : World)
 
 -- (case60's toolkit continues)
 
+/- ## THE ROUND'S CONGRUENCE (the round-level lemma). -/
+
+/-- THE ROUND'S CONGRUENCE: extensionally equal inputs (the
+    lookup-equality) plus the body's congruence at the pair
+    give extensionally equal rounds. The body-level hypothesis
+    is the irreducible input; the four branch-splits:
+    flows/flows via the join's congruence
+    (loopJoinEnv_congr_falls + the fallsCongr from the body's
+    congruence), reject/reject is the input itself (both rounds
+    are the identity), and the mixed cases are contradictory
+    (resCongr (flows) (reject) = False). -/
+theorem joinRound_lookup_congr {η : HeapCallableTy} {sigs : SigTable}
+    {r : Ty} {body : List Instr} {writes : List «String»} {σ : List Ty}
+    {Γ1 Γ2 : TyEnv}
+    (hlk : ∀ x, tyLookup Γ1 x = tyLookup Γ2 x)
+    (hbody : resCongr (checkSeq sigs r { η := η, Γ := Γ1, σ := σ } body)
+                      (checkSeq sigs r { η := η, Γ := Γ2, σ := σ } body)) :
+    ∀ x, tyLookup (joinRound η sigs r body writes σ Γ1) x
+        = tyLookup (joinRound η sigs r body writes σ Γ2) x := by
+  intro x
+  unfold joinRound
+  split
+  · next fb1 hfb1 =>
+      split
+      · next fb2 hfb2 =>
+          have h2 := hbody
+          rw [hfb1, hfb2] at h2
+          exact loopJoinEnv_congr_falls hlk h2 x
+      · next hfb2 =>
+          have h2 := hbody
+          rw [hfb1, hfb2] at h2
+          exact False.elim h2
+  · next s1 why1 hfb1 =>
+      split
+      · next fb2 hfb2 =>
+          have h2 := hbody
+          rw [hfb1, hfb2] at h2
+          exact False.elim h2
+      · next hfb2 => exact hlk x
+
 /-- A total lookup agreement gives envStable (the local copy —
     the congruence layer's envStable_of_lookup_eq comes later in
     the file). -/
