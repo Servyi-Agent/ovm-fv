@@ -17900,13 +17900,137 @@ theorem checkSeq_resCongr (sigs : SigTable) (r : Ty) (w1 : World) (seq : List In
             exact h2
   case case58 =>
     rename_i sigs r w writes body rest site Γstar fb hbody hstacks hrest
-      ih3 ih2 ih1
+      ihRound ihBody ihRest
     intro w2 hc
-    sorry
+    have hΓstar : ∀ x, tyLookup (iterRound (joinRound w.η sigs r body
+        writes w.σ) (bigBound body) w.Γ) x
+        = tyLookup (iterRound (joinRound w2.η sigs r body writes w2.σ)
+            (bigBound body) w2.Γ) x := by
+      rw [← hc.1, ← hc.2.1]
+      exact iterRound_lookup_congr ihRound (bigBound body) w.Γ w2.Γ
+        (fun x => hc.2.2 x)
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound body) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    cases hb2 : checkSeq sigs r
+        { η := w2.η, Γ := iterRound (joinRound w2.η sigs r body writes
+            w2.σ) (bigBound body) w2.Γ, σ := w2.σ } body with
+    | reject s2 why2 =>
+        have h2 := ihBody { η := w2.η, Γ := iterRound (joinRound w2.η
+          sigs r body writes w2.σ) (bigBound body) w2.Γ, σ := w2.σ }
+          ⟨hc.1, hc.2.1, hΓstar⟩
+        rw [hb, hb2] at h2
+        exact False.elim h2
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihBody { η := w2.η, Γ := iterRound (joinRound w2.η
+            sigs r body writes w2.σ) (bigBound body) w2.Γ, σ := w2.σ }
+            ⟨hc.1, hc.2.1, hΓstar⟩
+          rw [hb, hb2] at h2
+          exact h2
+        have hstacks2 : worldsStacksEmpty fb2.falls = true := by
+          rw [← worldsStacksEmpty_congr hfb]
+          exact hstacks
+        have hwj : worldCongr
+            { η := w.η,
+              Γ := loopJoinEnv w.η
+                (iterRound (joinRound w.η sigs r body writes w.σ)
+                  (bigBound body) w.Γ) fb.falls writes,
+              σ := w.σ }
+            { η := w2.η,
+              Γ := loopJoinEnv w2.η
+                (iterRound (joinRound w2.η sigs r body writes w2.σ)
+                  (bigBound body) w2.Γ) fb2.falls writes,
+              σ := w2.σ } :=
+          worldCongr_join
+            (⟨hc.1, hc.2.1, hΓstar⟩ :
+              worldCongr
+                { η := w.η,
+                  Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+                    (bigBound body) w.Γ,
+                  σ := w.σ }
+                { η := w2.η,
+                  Γ := iterRound (joinRound w2.η sigs r body writes
+                    w2.σ) (bigBound body) w2.Γ,
+                  σ := w2.σ }) hfb
+        cases hr1 : checkSeq sigs r
+            { η := w.η,
+              Γ := loopJoinEnv w.η
+                (iterRound (joinRound w.η sigs r body writes w.σ)
+                  (bigBound body) w.Γ) fb.falls writes,
+              σ := w.σ } rest with
+        | flows fr =>
+            exact absurd hr1 (hrest fr)
+        | reject s1 why1 =>
+            cases hr2 : checkSeq sigs r
+                { η := w2.η,
+                  Γ := loopJoinEnv w2.η
+                    (iterRound (joinRound w2.η sigs r body writes w2.σ)
+                      (bigBound body) w2.Γ) fb2.falls writes,
+                  σ := w2.σ } rest with
+            | reject s2' why2' =>
+                have hL : checkLoopFixed sigs r w writes body rest site
+                    = TCResult.reject s1 why1 := by
+                  simp only [checkLoopFixed, hb, if_pos hstacks, hr1]
+                have hR : checkLoopFixed sigs r w2 writes body rest site
+                    = TCResult.reject s2' why2' := by
+                  simp only [checkLoopFixed, hb2, if_pos hstacks2, hr2]
+                rw [hL, hR]
+                exact True.intro
+            | flows fr2 =>
+                have h2 : resCongr (checkSeq sigs r
+                    { η := w.η,
+                      Γ := loopJoinEnv w.η
+                        (iterRound (joinRound w.η sigs r body writes w.σ)
+                          (bigBound body) w.Γ) fb.falls writes,
+                      σ := w.σ } rest)
+                    (checkSeq sigs r
+                      { η := w2.η,
+                        Γ := loopJoinEnv w2.η
+                          (iterRound (joinRound w2.η sigs r body writes w2.σ)
+                            (bigBound body) w2.Γ) fb2.falls writes,
+                        σ := w2.σ } rest) :=
+                  ihRest
+                    { η := w2.η,
+                      Γ := loopJoinEnv w2.η
+                        (iterRound (joinRound w2.η sigs r body writes w2.σ)
+                          (bigBound body) w2.Γ) fb2.falls writes,
+                      σ := w2.σ } hwj
+                rw [hr2, hr1] at h2
+                exact False.elim h2
   case case59 =>
-    rename_i sigs r w writes body rest site Γstar fb hbody hstacks ih2 ih1
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks
+      ihRound ihBody
     intro w2 hc
-    sorry
+    have hΓstar : ∀ x, tyLookup (iterRound (joinRound w.η sigs r body
+        writes w.σ) (bigBound body) w.Γ) x
+        = tyLookup (iterRound (joinRound w2.η sigs r body writes w2.σ)
+            (bigBound body) w2.Γ) x := by
+      rw [← hc.1, ← hc.2.1]
+      exact iterRound_lookup_congr ihRound (bigBound body) w.Γ w2.Γ
+        (fun x => hc.2.2 x)
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound body) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    cases hb2 : checkSeq sigs r
+        { η := w2.η, Γ := iterRound (joinRound w2.η sigs r body writes
+            w2.σ) (bigBound body) w2.Γ, σ := w2.σ } body with
+    | reject s2 why2 =>
+        simp only [checkLoopFixed, hb, if_neg hstacks, hb2, resCongr]
+    | flows fb2 =>
+        have hfb : fallsCongr fb.falls fb2.falls := by
+          have h2 := ihBody { η := w2.η, Γ := iterRound (joinRound w2.η
+            sigs r body writes w2.σ) (bigBound body) w2.Γ, σ := w2.σ }
+            ⟨hc.1, hc.2.1, hΓstar⟩
+          rw [hb, hb2] at h2
+          exact h2
+        have hstacks2 : ¬(worldsStacksEmpty fb2.falls = true) := by
+          rw [← worldsStacksEmpty_congr hfb]
+          exact hstacks
+        simp only [checkLoopFixed, hb, if_neg hstacks, hb2,
+          if_neg hstacks2, resCongr]
   case case60 =>
     rename_i η sigs r body writes σ Γ a hbody ih1
     intro Γ2 hlk
