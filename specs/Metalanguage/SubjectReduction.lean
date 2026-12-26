@@ -18826,24 +18826,22 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                    | .isValue (.listV vs) =>
                        checkForList sigs r
                          { η := w'.η, Γ := w'.Γ, σ := [] } x body rest vs
-                   | .anyValue .list =>
-                       mergeTC (checkSeq sigs r { η := w'.η, Γ := w'.Γ, σ := [] } rest)
-                         (checkLoopIter sigs r
-                           { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] }
-                           (x :: instrsWrites body) body rest (.kForStart x body)
-                           ((x :: instrsWrites body).length * 16 + 8))
-                   | _ => .reject (.kForStart x body) "for-each over a non-list")
-                  (match a with
+                    | .anyValue .list =>
+                        mergeTC (checkSeq sigs r { η := w'.η, Γ := w'.Γ, σ := [] } rest)
+                          (checkLoopFixed sigs r
+                            { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] }
+                            (x :: instrsWrites body) body rest (.kForStart x body))
+                    | _ => .reject (.kForStart x body) "for-each over a non-list")
+                   (match a with
                    | .isValue (.listV vs) =>
                        checkForList sigs r
                          { η := w.η, Γ := w.Γ, σ := [] } x body rest vs
-                   | .anyValue .list =>
-                       mergeTC (checkSeq sigs r { η := w.η, Γ := w.Γ, σ := [] } rest)
-                         (checkLoopIter sigs r
-                           { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] }
-                           (x :: instrsWrites body) body rest (.kForStart x body)
-                           ((x :: instrsWrites body).length * 16 + 8))
-                   | _ => .reject (.kForStart x body) "for-each over a non-list") := by
+                    | .anyValue .list =>
+                        mergeTC (checkSeq sigs r { η := w.η, Γ := w.Γ, σ := [] } rest)
+                          (checkLoopFixed sigs r
+                            { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] }
+                            (x :: instrsWrites body) body rest (.kForStart x body))
+                    | _ => .reject (.kForStart x body) "for-each over a non-list") := by
               intro b a hac
               cases a with
               | isValue vv =>
@@ -18884,51 +18882,26 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                       | anyValue cc' =>
                           cases cc' with
                           | list =>
-                              -- THE DESIGN-FUEL LIFT: the motive2 is the
-                              -- relaxed specLeR (the strict loop motive is
-                              -- FALSE at universal fuel — see
-                              -- StrictMotiveCounterexample), so ih1 gives
-                              -- specLeR. The kForStart-merge needs the STRICT
-                              -- specLe at the DESIGN fuel.
-                              --
-                              -- NOTE (the escape decomposition, case58's
-                              -- structure): the loop's monotonicity case
-                              -- (case58) ALREADY discharges the non-fuel
-                              -- escape modes internally — the body-reject
-                              -- contradicts the strict body-IH (False.elim
-                              -- on hib), the stacks-mode via
-                              -- worldsStacksEmpty_cov, the rest-at-join via
-                              -- loopJoin_worldLe + the rest's strict IH.
-                              -- The ONLY escape source is the FUEL: the
-                              -- refined's join legitimately taking more
-                              -- rounds than the fuel allows.
-                              --
-                              -- THE FUEL BRIDGE IS NOW PROVEN (conditional):
-                              -- LoopFuel's loop_no_stab_reject_pairGen —
-                              -- under the same-gen sourcing, the binding
-                              -- Nodup, and hmsgB/hmsgT, the loop at fuel
-                              -- ≥ 2 NEVER rejects with the stabilization
-                              -- message (the base: the round-1's stability
-                              -- FORCED by envStable_two_round; the step:
-                              -- the IH at the joined world). The design
-                              -- fuel (16|W|+8 ≥ 2) dominates.
-                              --
-                              -- THE REMAINING ASSEMBLY (the interface
-                              -- design): the ih1's escape-form (∃ s w,
-                              -- B' = reject s w) doesn't carry the
-                              -- message, so the wrapper can't be applied
-                              -- through it directly; and the OTHER
-                              -- reject-modes (the body's/rest's at the
-                              -- anyT/joined pairs) need the coverage
-                              -- that the kForStart's induction doesn't
-                              -- hand this arm. The fix: the
-                              -- motive-conjunction — the motive2
-                              -- strengthened to also carry the body's
-                              -- (and rest's) strict monotonicity (case58
-                              -- has the body's IH internally as hib and
-                              -- can output the conjunction). Then:
-                              -- specLe_merge (ih2 …) (the mode analysis
-                              -- closing every reject-mode) finishes.
+                              -- THE WALL (the loop's strict lift, the
+                              -- fixed-iteration design): the goal needs the
+                              -- STRICT specLe for the checkLoopFixed-pair,
+                              -- but ih1 (motive2) is the RELAXED specLeR.
+                              -- The strict lift needs: the coarse's loop
+                              -- flows ⟹ the refined's loop flows with
+                              -- covered falls — i.e. case57's flows-flows
+                              -- corner, whose hwj : worldLe Wj' Wj needs the
+                              -- Γ★-pair's worldLe, whose k-fold steps need
+                              -- the body's specLe at the TRAJECTORY pairs
+                              -- (Γ★'_k, Γ★_k) — and the Γ★-anchored ihBody
+                              -- cannot provide those (it only relates
+                              -- everything to the FINAL falls, whose
+                              -- gen-images land in the tail-world, not Γ★).
+                              -- The fix under design: the motive1
+                              -- every-anchor restructure (∀ anchor, refined —
+                              -- breaks the case-shape hypotheses of all 55
+                              -- cases: a re-proof campaign) or a
+                              -- reject-invariance site + the
+                              -- tail-world-anchored k-fold.
                               sorry
                           | undef | null | bool | num | str | obj _ | desc =>
                               exact absurd (atomCov_tmoves hac) (by simp [tmovesV])
@@ -18945,13 +18918,12 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                  | .isValue (.listV vs) =>
                      checkForList sigs r
                        { η := w.η, Γ := w.Γ, σ := [] } x body rest vs
-                 | .anyValue .list =>
-                     mergeTC (checkSeq sigs r { η := w.η, Γ := w.Γ, σ := [] } rest)
-                       (checkLoopIter sigs r
-                         { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] }
-                         (x :: instrsWrites body) body rest (.kForStart x body)
-                         ((x :: instrsWrites body).length * 16 + 8))
-                 | _ => .reject (.kForStart x body) "for-each over a non-list")) vacOk with
+                  | .anyValue .list =>
+                      mergeTC (checkSeq sigs r { η := w.η, Γ := w.Γ, σ := [] } rest)
+                        (checkLoopFixed sigs r
+                          { η := w.η, Γ := (x, anyT) :: w.Γ, σ := [] }
+                          (x :: instrsWrites body) body rest (.kForStart x body))
+                  | _ => .reject (.kForStart x body) "for-each over a non-list")) vacOk with
             | reject s why => exact specLe_reject _
             | flows fr =>
                 obtain ⟨fr', hfr', hcovf⟩ :=
@@ -18963,14 +18935,13 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
                          | .isValue (.listV vs) =>
                              checkForList sigs r
                                { η := w'.η, Γ := w'.Γ, σ := [] } x body rest vs
-                         | .anyValue .list =>
-                             mergeTC (checkSeq sigs r
-                               { η := w'.η, Γ := w'.Γ, σ := [] } rest)
-                               (checkLoopIter sigs r
-                                 { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] }
-                                 (x :: instrsWrites body) body rest
-                                 (.kForStart x body)
-                                 ((x :: instrsWrites body).length * 16 + 8))
+                          | .anyValue .list =>
+                              mergeTC (checkSeq sigs r
+                                { η := w'.η, Γ := w'.Γ, σ := [] } rest)
+                                (checkLoopFixed sigs r
+                                  { η := w'.η, Γ := (x, anyT) :: w'.Γ, σ := [] }
+                                  (x :: instrsWrites body) body rest
+                                  (.kForStart x body))
                          | _ => .reject (.kForStart x body)
                              "for-each over a non-list")) vacOk tc')
                     (TCResult.flows fr) := by
@@ -19072,214 +19043,97 @@ theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List I
       | exact trivial
       | exact e1 | exact e2 | exact e3 | exact e4 | exact e5 | exact e6 | exact e7 | exact e8 | exact e9 | exact e10 | exact e11 | exact e12 | exact e13 | exact e14 | exact e15 | exact e16 | exact e17 | exact e18 | exact e19 | exact e20 | exact e21 | exact e22 | exact e23 | exact e24 | exact e25 | exact e26 | exact e27
   case case56 =>
+    rename_i sigs r w writes body rest site Γstar site' why hbody ihRound ihBody
     intro hsc w' hw
-    simp only [checkLoopIter]
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound body) w.Γ, σ := w.σ } body
+        = TCResult.reject site' why := hbody
+    simp only [checkLoopFixed, hb]
     exact trivial
   case case57 =>
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks fr hrest
+      ihRound ihBody ihRest
     intro hsc w' hw
-    rename_i sigs r w writes body rest site fuel site' why hbody ih1
-    simp only [checkLoopIter, hbody]
-    exact trivial
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound body) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    have hr : checkSeq sigs r
+        { η := w.η,
+          Γ := loopJoinEnv w.η
+            (iterRound (joinRound w.η sigs r body writes w.σ)
+              (bigBound body) w.Γ) fb.falls writes,
+          σ := w.σ } rest
+        = TCResult.flows fr := hrest
+    have hcoarse : checkLoopFixed sigs r w writes body rest site
+        = (match checkSeq sigs r
+            { η := w.η,
+              Γ := loopJoinEnv w.η
+                (iterRound (joinRound w.η sigs r body writes w.σ)
+                  (bigBound body) w.Γ) fb.falls writes,
+              σ := w.σ } rest with
+           | .flows fr' => .flows
+               { exits := fb.exits || fr'.exits
+               , throws := fb.throws || fr'.throws
+               , falls := fr'.falls
+               , assumes := fb.assumes ++ fr'.assumes }
+           | res => res) := by
+      simp only [checkLoopFixed, hb, if_pos hstacks]
+      rfl
+    rw [hcoarse, hr]
+    cases hb2 : checkSeq sigs r
+        { η := w'.η, Γ := iterRound (joinRound w'.η sigs r body writes
+            w'.σ) (bigBound body) w'.Γ, σ := w'.σ } body with
+    | reject s2 why2 =>
+        -- the refined's loop is the body-reject: the ESCAPE (specLeR)
+        refine Or.inl ⟨s2, why2, ?_⟩
+        simp only [checkLoopFixed, hb2]
+    | flows fb2 =>
+        -- THE WALL (the flows-flows corner): the goal reduces to the
+        -- falls-coverage of the refined's tail-exit-map against the
+        -- coarse's, via ihRest at worldLe Wj' Wj. That worldLe needs the
+        -- Γ★-pair's worldLe (loopJoin_worldLe at the iterRound-pair),
+        -- whose k-fold steps need the body's specLe at the TRAJECTORY
+        -- pairs — and the Γ★-anchored ihBody cannot provide those (it
+        -- only relates everything to the FINAL falls, whose gen-images
+        -- land in the tail-world, not Γ★). See the case48 any-list wall.
+        sorry
   case case58 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
-      fr hrest ih2 ih1
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks hrest
+      ihRound ihBody ihRest
     intro hsc w' hw
-    have hib := ih2 hsc w' hw
-    rw [hbody] at hib
-    cases hb' : checkSeq sigs r w' body with
-    | reject s why => exact False.elim (by rw [hb'] at hib; exact hib)
-    | flows fb' =>
-        have hfib : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls, worldLe v' u := by
-          rw [hb'] at hib
-          exact hib
-        have hneu' : worldsStacksEmpty fb'.falls = true :=
-          worldsStacksEmpty_cov hfib hstacks
-        have heta : ∀ v' ∈ fb'.falls, v'.η = w'.η := fun v' hv' =>
-          checkSeq_falls_eta sigs r w' body v'
-            (by rw [hb']; exact hv')
-        have hcovj : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls,
-            envCov w.η v'.Γ u.Γ := fun v' hv' => by
-          obtain ⟨u, hu, hle⟩ := hfib v' hv'
-          exact ⟨u, hu, ((heta v' hv').trans hw.1) ▸ hle.2.2.2.1⟩
-        have hΓeq : loopJoinEnv w'.η w'.Γ fb'.falls writes
-            = loopJoinEnv w.η w'.Γ fb'.falls writes :=
-          congrArg (fun η => loopJoinEnv η w'.Γ fb'.falls writes) hw.1
-        have hwj : worldLe
-            { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes }
-            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } := by
-          have hj := loopJoin_worldLe (η := w.η) (xs := writes) hw hw.1 hcovj
-          exact hΓeq ▸ hj
-        have hit := ih1 hsc _ hwj
-        rw [hrest] at hit
-        have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true :=
-          hstable
-        have hr : checkSeq sigs r
-            { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest
-            = TCResult.flows fr := hrest
-        simp only [checkLoopIter, hbody, hb', hstacks, hneu', hst, hr, ite_true]
-        by_cases hst' : envStable
-            (loopJoinEnv w'.η w'.Γ fb'.falls writes) w'.Γ = true
-        · rw [if_pos hst']
-          cases ht' : checkSeq sigs r
-              { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } rest with
-          | reject s why =>
-              exact False.elim (by rw [ht'] at hit; exact hit)
-          | flows fr' =>
-              rw [ht'] at hit
-              exact Or.inr hit
-        · rw [if_neg hst']
-          -- THE FUEL DOMINATION (IterBelowExit's instance) — PROVEN:
-          -- iter_below_exit. The motive2 is the RELAXED specLeR (the
-          -- strict loop motive is FALSE at universal fuel: the
-          -- refined's join legitimately takes more rounds, and its
-          -- fuel-exhaustion reject is a correct more-precise verdict
-          -- — the escape). The rounds stay below the stable join
-          -- (loopJoin_worldLe + the stable lookup-congruence), so the
-          -- fuel-induction closes; the refined's round-world is
-          -- dominated by the coarse's EXIT verdict.
-          have hwprem : worldLe
-              { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } w := by
-            refine worldLe_lookupCongr
-              (w2 := { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes }) (w3 := w)
-              (fun x => envStable_lookup_eq
-                (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ hstable x) rfl rfl hwj
-          have hib := iter_below_exit sigs r writes body rest site w fb hbody
-            hstable
-            (fun w'' hw'' => ih2 hsc w'' hw'')
-            (fun w'' hw'' => ih1 hsc w'' hw'')
-            fuel { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } hwprem
-          have hr2 : checkSeq sigs r
-              { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } rest
-              = TCResult.flows fr := hrest
-          rw [hr2] at hib
-          exact hib
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound body) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    cases hr1 : checkSeq sigs r
+        { η := w.η,
+          Γ := loopJoinEnv w.η
+            (iterRound (joinRound w.η sigs r body writes w.σ)
+              (bigBound body) w.Γ) fb.falls writes,
+          σ := w.σ } rest with
+    | flows fr =>
+        exact absurd hr1 (hrest fr)
+    | reject s1 why1 =>
+        simp only [checkLoopFixed, hb, if_pos hstacks, hr1]
+        exact trivial
   case case59 =>
+    rename_i sigs r w writes body rest site Γstar fb hbody hstacks
+      ihRound ihBody
     intro hsc w' hw
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hstable
-      hrest ih2 ih1
-    have hst : envStable (loopJoinEnv w.η w.Γ fb.falls writes) w.Γ = true := hstable
-    simp only [checkLoopIter, hbody, hstacks, hst]
-    cases hr : checkSeq sigs r
-        { η := w.η, Γ := loopJoinEnv w.η w.Γ fb.falls writes, σ := w.σ } rest with
-    | flows fr => exact absurd hr (hrest fr)
-    | reject s why => exact trivial
-  case case60 =>
-    rename_i sigs r w writes body rest site fuel fb hbody hstacks Γ' hnot
-      ih2 ih1
-    intro hsc w' hw
-    have hib := ih2 hsc w' hw
-    rw [hbody] at hib
-    cases hb' : checkSeq sigs r w' body with
-    | reject s why => exact False.elim (by rw [hb'] at hib; exact hib)
-    | flows fb' =>
-        have hfib : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls, worldLe v' u := by
-          rw [hb'] at hib
-          exact hib
-        have hneu' : worldsStacksEmpty fb'.falls = true :=
-          worldsStacksEmpty_cov hfib hstacks
-        have heta : ∀ v' ∈ fb'.falls, v'.η = w'.η := fun v' hv' =>
-          checkSeq_falls_eta sigs r w' body v'
-            (by rw [hb']; exact hv')
-        have hcovj : ∀ v' ∈ fb'.falls, ∃ u ∈ fb.falls,
-            envCov w.η v'.Γ u.Γ := fun v' hv' => by
-          obtain ⟨u, hu, hle⟩ := hfib v' hv'
-          exact ⟨u, hu, ((heta v' hv').trans hw.1) ▸ hle.2.2.2.1⟩
-        have hwj : worldLe
-            { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes }
-            { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } := by
-          have hΓeq : loopJoinEnv w'.η w'.Γ fb'.falls writes
-              = loopJoinEnv w.η w'.Γ fb'.falls writes :=
-            congrArg (fun η => loopJoinEnv η w'.Γ fb'.falls writes) hw.1
-          have hj := loopJoin_worldLe (η := w.η) (xs := writes) hw hw.1 hcovj
-          exact hΓeq ▸ hj
-        simp only [checkLoopIter, hbody, hb', hstacks, hneu']
-        rw [if_neg hnot]
-        by_cases hst' : envStable
-            (loopJoinEnv w'.η w'.Γ fb'.falls writes) w'.Γ = true
-        · rw [if_pos hst']
-          -- THE FUEL DOMINATION (ExitAboveIter's instance) — via the
-          -- CLOSEDNESS: the refined's iteration from its OWN stable
-          -- join exits immediately (join_round_closed — the round at
-          -- the joined world reproduces the join), so the refined's
-          -- exit-map is resCongruent to that iteration; the motive2 IH
-          -- at (Wr ≤ Wc) then transfers (specLeR_resCongr_left).
-          cases hfuel : fuel with
-          | zero =>
-              show specLeR
-                (match checkSeq sigs r
-                    { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } rest with
-                 | .flows fr' => .flows
-                     { exits := fb'.exits || fr'.exits
-                     , throws := fb'.throws || fr'.throws
-                     , falls := fr'.falls
-                     , assumes := fb'.assumes ++ fr'.assumes }
-                 | res => res)
-                (checkLoopIter sigs r
-                    { w with Γ := loopJoinEnv w.η w.Γ fb.falls writes } writes
-                    body rest site 0)
-              rw [checkLoopIter]
-              exact True.intro
-          | succ fuel' =>
-              obtain ⟨fbj, hbodyj, hlk⟩ := join_round_closed sigs r w' body writes
-                fb' hb' hst'
-              have hbodyj' : checkSeq sigs r
-                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } body
-                  = TCResult.flows fbj := hbodyj
-              have hcongr' : worldCongr w'
-                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } :=
-                ⟨rfl, rfl, fun x => (envStable_lookup_eq _ _ hst' x).symm⟩
-              have hresc := checkSeq_resCongr sigs r w' body
-                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } hcongr'
-              rw [hb', hbodyj'] at hresc
-              have hneuj : worldsStacksEmpty fbj.falls = true := by
-                rw [← worldsStacksEmpty_congr hresc]
-                exact hneu'
-              have hstrr : envStable
-                  (loopJoinEnv w'.η
-                    (loopJoinEnv w'.η w'.Γ fb'.falls writes) fbj.falls writes)
-                  (loopJoinEnv w'.η w'.Γ fb'.falls writes) = true :=
-                envStable_of_lookupEq hlk
-              have hiter : checkLoopIter sigs r
-                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes }
-                  writes body rest site (fuel' + 1)
-                  = (match checkSeq sigs r
-                      { { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } with
-                        Γ := loopJoinEnv w'.η
-                            (loopJoinEnv w'.η w'.Γ fb'.falls writes) fbj.falls writes }
-                        rest with
-                    | .flows fr'' => .flows
-                        { exits := fbj.exits || fr''.exits
-                        , throws := fbj.throws || fr''.throws
-                        , falls := fr''.falls
-                        , assumes := fbj.assumes ++ fr''.assumes }
-                    | res => res) := by
-                simp only [checkLoopIter, hbodyj', hneuj, hstrr, ite_true]
-                rfl
-              have hcongrr : worldCongr
-                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes }
-                  { { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } with
-                    Γ := loopJoinEnv w'.η
-                        (loopJoinEnv w'.η w'.Γ fb'.falls writes) fbj.falls writes } :=
-                ⟨rfl, rfl, fun x => (hlk x).symm⟩
-              have hresc2 := checkSeq_resCongr sigs r
-                  { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } rest
-                  { { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } with
-                    Γ := loopJoinEnv w'.η
-                        (loopJoinEnv w'.η w'.Γ fb'.falls writes) fbj.falls writes }
-                  hcongrr
-              have hib := ih1 hsc
-                { w' with Γ := loopJoinEnv w'.η w'.Γ fb'.falls writes } hwj
-              rw [hfuel] at hib
-              refine specLeR_resCongr_left ?_ hib
-              rw [hiter]
-              exact exit_map_resCongr hresc2
-        · rw [if_neg hst']
-          exact ih1 hsc _ hwj
-  case case61 =>
-    intro hsc w' hw
-    rename_i sigs r w writes body rest site fuel fb hflows hneu ih
-    simp only [checkLoopIter, hflows, if_neg hneu]
+    have hb : checkSeq sigs r
+        { η := w.η, Γ := iterRound (joinRound w.η sigs r body writes w.σ)
+            (bigBound body) w.Γ, σ := w.σ } body
+        = TCResult.flows fb := hbody
+    simp only [checkLoopFixed, hb, if_neg hstacks]
     exact trivial
+  case case60 =>
+    rename_i η sigs r body writes σ Γ a hbody ih1
+    exact True.intro
+  case case61 =>
+    rename_i η sigs r body writes σ Γ s why hbody ih1
+    exact True.intro
   case case62 =>
     rename_i sigs r w x body rest ih
     intro hsc w' hw
