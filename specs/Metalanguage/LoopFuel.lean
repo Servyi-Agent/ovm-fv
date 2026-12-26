@@ -1012,18 +1012,14 @@ theorem no_late_new_at_bigBound {η : HeapCallableTy}
     (hconst : ∀ (j : Nat) (y : «String»), y ∉ writes →
       envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) y
         = envAtoms Γ₀ y)
-    ∀ (j : Nat) (x : «String») (a : VTy),
-      bigBound body ≤ j → x ∈ writes →
-      a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) x →
-      a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ)
-        (j - 1) Γ₀) x := by
-  intro j x a hj xW ha
+    (hdom : writes.length + 1 ≤ bigBound body)
+    (j : Nat) (x : «String») (a : VTy)
+    (hj : bigBound body ≤ j) (xW : x ∈ writes)
+    (ha : a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) x) :
+    a ∈ envAtoms (iterRound (joinRound η sigs r body writes σ)
+      (j - 1) Γ₀) x := by
   refine joinRound_no_late_new η sigs r body writes σ R Γ₀
     h4 hsource hconst j x a ?_ xW ha
-  have hdom : writes.length + 1 ≤
-      ((instrsWrites body).length + 1) * ((bigTypes body).length + 1) := by
-    unfold bigBound
-    omega
   omega
 
 /-- The design fuel dominates the stabilization bound with 15
@@ -1733,6 +1729,7 @@ theorem gen_part_subsumed {η : HeapCallableTy} {sigs : SigTable}
     (hconst : ∀ (j : Nat) (y : «String»), y ∉ writes →
       envAtoms (iterRound (joinRound η sigs r body writes σ) j Γ₀) y
         = envAtoms Γ₀ y)
+    (hdom : writes.length + 1 ≤ bigBound body)
     (hflows : checkSeq sigs r
         { η := η, Γ := iterRound (joinRound η sigs r body writes σ)
             (bigBound body) Γ₀, σ := σ } body
@@ -1783,7 +1780,7 @@ theorem gen_part_subsumed {η : HeapCallableTy} {sigs : SigTable}
         rw [mem_eraseDups]
         exact List.mem_cons.mpr (Or.inr (List.mem_append.mpr (Or.inr hg)))
   -- the atom stability at the bound sends it back
-  exact no_late_new_at_bigBound h4 hsource hconst
+  exact no_late_new_at_bigBound h4 hsource hconst hdom
     (bigBound body + 1) x g (by omega) hx hgN1
 
 /- ## THE STRUCTURE DISCHARGE'S ORDER-FORM (the suffix). -/
