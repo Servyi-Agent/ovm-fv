@@ -18248,6 +18248,81 @@ theorem specLe_trans {a b c : TCResult} (h1 : specLe a b) (h2 : specLe b c) :
               obtain ⟨z, hz, hle2⟩ := h2 u hu
               exact ⟨z, hz, worldLe_trans hle hle2⟩
 
+set_option maxHeartbeats 4000000 in
+/-- THE EVERY-ANCHOR SPECIALIZATION (the campaign scaffold): the
+    anchor is ∀-quantified INSIDE the motive, so every IH comes out
+    every-anchor — the body's/rest's specLe at ANY worldLe-pair.
+    This is what discharges the loop-monotonicity k-fold's
+    trajectory-pair hypotheses (the Γ★-anchored IH cannot). Cases
+    are converted incrementally; the unconverted ones are sorry.
+    At the cutover the consumers call this theorem (the old
+    anchor-fixed statement is the instance wa := w, wb := w'). -/
+theorem checkSeq_specializeE (sigs : SigTable) (r : Ty) (w : World) (seq : List Instr)
+    (hsc : sigParamsClosed sigs) :
+    ∀ (wa wb : World), worldLe wb wa →
+      specLe (checkSeq sigs r wb seq) (checkSeq sigs r wa seq) := by
+  induction sigs, r, w, seq using checkSeq.induct
+  case motive2 => rename_i sigs r w writes body rest site; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLeR (checkLoopFixed sigs r w' writes body rest site) (checkLoopFixed sigs r w writes body rest site) : Prop)
+  case motive3 => rename_i η sigs r body writes σ Γ; exact (True : Prop)
+  case motive4 => rename_i sigs r w x body rest elems; exact (sigParamsClosed sigs → ∀ w', worldLe w' w → specLe (checkForList sigs r w' x body rest elems) (checkForList sigs r w x body rest elems) : Prop)
+  case case1 =>
+    intro wa wb hle
+    simp only [checkSeq]
+    intro v hv
+    simp only [List.mem_singleton] at hv
+    subst hv
+    exact ⟨wa, List.mem_singleton.mpr rfl, hle⟩
+  case case2 =>
+    rename_i sigs r wc tail ts σ' hσ htmCase
+    intro wa wb hle
+    obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := hle
+    simp only [checkSeq]
+    cases hσa : wa.σ with
+    | nil => exact trivial
+    | cons t σ' =>
+        rw [hσa] at hσle
+        cases hσb : wb.σ with
+        | nil =>
+            rw [hσb] at hσle
+            cases hσle
+        | cons t' σ'' =>
+            rw [hσb] at hσle
+            obtain ⟨hslot, -⟩ := hσle
+            cases htm : tmoves t r with
+            | false =>
+                simp only [htm]
+                exact trivial
+            | true =>
+                have htm' : tmoves t' r = Bool.true := tmoves_trans hslot.1 htm
+                simp only [htm, htm']
+                exact fun v hv => absurd hv (by simp)
+  case case3 =>
+    rename_i sigs r wc tail ts σ' hσ hnt
+    intro wa wb hle
+    obtain ⟨hη, hΓ, hσle, hcovΓ, hcovσ⟩ := hle
+    simp only [checkSeq]
+    cases hσa : wa.σ with
+    | nil => exact trivial
+    | cons t σ' =>
+        rw [hσa] at hσle
+        cases hσb : wb.σ with
+        | nil =>
+            rw [hσb] at hσle
+            cases hσle
+        | cons t' σ'' =>
+            rw [hσb] at hσle
+            obtain ⟨hslot, -⟩ := hσle
+            cases htm : tmoves t r with
+            | false =>
+                simp only [htm]
+                exact trivial
+            | true =>
+                have htm' : tmoves t' r = Bool.true := tmoves_trans hslot.1 htm
+                simp only [htm, htm']
+                exact fun v hv => absurd hv (by simp)
+  all_goals
+    sorry
+
 theorem checkSeq_specialize (sigs : SigTable) (r : Ty) (w : World) (seq : List Instr)
     (hsc : sigParamsClosed sigs) :
     ∀ (w' : World), worldLe w' w →
